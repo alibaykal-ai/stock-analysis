@@ -62,6 +62,8 @@ th{font-size:12px;text-transform:uppercase;letter-spacing:.03em;color:var(--mute
 /* My Stocks / Watchlist: column titles stay visible under the top bar while scrolling (desktop) */
 .listwrap{overflow-x:auto}
 .listtbl.nohealth .c-health{display:none}
+.ideastbl{width:100%;border-collapse:collapse}.ideastbl td{padding:9px 6px;border-bottom:1px solid var(--line);vertical-align:top}.ideastbl td.num{text-align:right;white-space:nowrap}
+@media (max-width:700px){ .ideastbl tr{display:grid;grid-template-columns:1fr auto;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)} .ideastbl td{border:0;padding:2px 4px} .ideastbl td:first-child{grid-column:1/-1} .ideastbl td.num{text-align:left} .ideastbl td:last-child{text-align:right} }
 .val-table td .badge:not(.b-tag),.sig .stat .badge,#ins table .badge,.hs .badge{background:none;padding:0;font-size:13px} /* 7.33: words, not pills, inside tables and tiles */
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 #commonflags{margin:0 0 10px}
@@ -525,7 +527,7 @@ html.sharing .cmp-name{display:block}
   <a href="#settings" data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>Settings</a>
 </nav>
 <footer>
-  <b id="appver">Version 7.53</b> · 30 Nov 2026 · <a href="#" id="updchk">Check for updates</a><span id="syncstat"></span><span id="rqfoot"></span> ·
+  <b id="appver">Version 7.54</b> · 30 Nov 2026 · <a href="#" id="updchk">Check for updates</a><span id="syncstat"></span><span id="rqfoot"></span> ·
   For information only, not financial advice. Market data from Finnhub, Alpha Vantage and Twelve Data (free plans), usually delayed; economic data from FRED.
   Verdicts compare numbers with the stock's own past and with similar companies, and fair values and analyst forecasts are estimates; they are not buy or sell signals.
 </footer>
@@ -1428,6 +1430,7 @@ function viewHome(app, tok){
       <button data-sec="whatif" class="${homeSec==="whatif"?"on":""}">What if…</button>
       <button data-sec="perf" class="${homeSec==="perf"?"on":""}">Performance</button>` : ""}
       ${state.apiKey && (state.holdings.length || state.watchlist.length) ? `<button data-sec="earn" class="${homeSec==="earn"?"on":""}">Earnings calendar</button>` : ""}
+      <button data-sec="ideas" class="${homeSec==="ideas"?"on":""}">Ideas</button>
     </nav>
     <div class="side-main">
     <div class="card" data-home="list">
@@ -1468,6 +1471,7 @@ function viewHome(app, tok){
     </div>
     ${hasAny ? `<div class="card" id="alerts" data-home="alerts"><h2>Alerts</h2><div id="alerts-b" class="muted small"><span class="spin"></span> Checking your stocks…</div></div>` : ""}
     ${state.apiKey && (state.holdings.length || state.watchlist.length) ? `<div class="card" id="earn" data-home="earn"><h2>Earnings calendar</h2><div id="earn-b" class="muted small"><span class="spin"></span> Loading earnings dates…</div></div>` : ""}
+    <div class="card" id="ideas" data-home="ideas"><h2>Ideas: good businesses cheaper than usual</h2><div id="ideas-b" class="muted small"><span class="spin"></span> Loading tonight's list…</div></div>
     ${hasMine ? `<div class="card" id="risk" data-home="risk"><h2>Portfolio risk: where your money is</h2><div id="risk-b" class="muted small"><span class="spin"></span> Adding up your holdings…</div></div>
     <div class="card" id="whatif" data-home="whatif"><h2>What if… (try a change before you make it)</h2><div id="whatif-b" class="muted small"><span class="spin"></span> Adding up your holdings…</div></div>
     <div class="card" id="perf" data-home="perf"><h2>Performance vs the market</h2><div id="perf-b" class="muted small"><span class="spin"></span> Comparing your holdings with the S&amp;P 500…</div></div>` : ""}
@@ -1475,7 +1479,8 @@ function viewHome(app, tok){
   const showSec = () => { app.querySelectorAll("[data-home]").forEach(c => c.hidden = c.dataset.home !== homeSec);
     app.querySelectorAll(".side button").forEach(b => b.classList.toggle("on", b.dataset.sec ? b.dataset.sec === homeSec : homeSec === "list" && b.dataset.tab === homeTab)); };
   showSec();
-  app.querySelectorAll(".side [data-sec]").forEach(b => b.onclick = () => { homeSec = b.dataset.sec; showSec(); if(homeSec === "alerts") renderAlerts(app); window.scrollTo(0, 0); });
+  app.querySelectorAll(".side [data-sec]").forEach(b => b.onclick = () => { homeSec = b.dataset.sec; showSec(); if(homeSec === "alerts") renderAlerts(app); if(homeSec === "ideas") renderIdeas(app, tok); window.scrollTo(0, 0); });
+  if(homeSec === "ideas") renderIdeas(app, tok);
   app.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { const same = homeTab === b.dataset.tab; homeTab = b.dataset.tab;
     if(same && homeSec !== "list"){ homeSec = "list"; showSec(); window.scrollTo(0, 0); } else { homeSec = "list"; viewHome(app, ++renderToken); } });
   $("#addbtn", app).onclick = () => { addOpen = !addOpen; const f = $(".addfold", app); f.classList.toggle("open", addOpen); const b = $("#addbtn", app); b.textContent = addOpen ? "Close" : "+ Add"; b.setAttribute("aria-expanded", addOpen); if(addOpen) $("#addsym", app).focus(); };
@@ -5706,6 +5711,64 @@ const fmtWkDay = d => new Date(d + "T12:00:00Z").toLocaleDateString(undefined, {
 function nextEarnings(cal){ const today = ymd(new Date()); const rows = (cal && cal.earningsCalendar || []).filter(r => r.date >= today).sort((a,b) => a.date < b.date ? -1 : 1); return rows[0] || null; }
 const surprise = (a, e) => isNum(a) && isNum(e) && e !== 0 ? (a - e) / Math.abs(e) * 100 : NaN;
 const beatBadge = s => !isNum(s) ? "" : s >= 2 ? `<span class="badge b-cheap">Beat ${fmtPct(s,0)}</span>` : s <= -2 ? `<span class="badge b-rich">Missed ${fmtPct(s,0)}</span>` : `<span class="badge b-inline">In line</span>`;
+/* ================= Ideas (7.51) ================= */
+// A nightly GitHub job in the owner's private data repository (tools/ideas.mjs there) checks every S&P 500 company on
+// Finnhub's free plan and keeps good businesses that are cheaper than their own usual P/E; the list is ideas.json on that
+// repository's "ideas" branch, read here with the Save to GitHub token (1 GitHub request, kept 6 hours). Stocks already in
+// My Stocks or the Watchlist are left out here, so the job never needs your lists.
+const IDEAS_TTL = 6 * 3600e3;
+async function ideasLoad(){
+  const k = "gh:ideas.json"; const hit = cacheGet(k); if(hit !== undefined) return hit;
+  const j = await gh("GET", ghPath() + "/contents/ideas.json?ref=ideas");
+  const v = JSON.parse(b64dec(j.content)); cacheSet(k, v, IDEAS_TTL); return v;
+}
+function ideasRules(R){
+  R = R || {};
+  return `<p>Every S&amp;P 500 company is checked each night after the US market closes (Finnhub's free plan, one request per company). A stock is listed when it passes <b>all</b> of these:</p>
+    <ul>
+      <li><b>Earns well on its money</b>: return on invested capital at least ${R.roic ?? 12}% over the last 12 months (return on equity ${R.roeNoRoic ?? 15}% when there's no ROIC figure; banks and insurers: return on equity ${R.roic ?? 12}%).</li>
+      <li><b>Profitable</b>: net profit margin at least ${R.margin ?? 5}%.</li>
+      <li><b>Cash coming in</b>: free cash flow above zero (not for banks and insurers).</li>
+      <li><b>Debt manageable</b>: total debt at most ${R.debtEq ?? 1.5}× equity, or operating profit covering interest ${R.cover ?? 10} times (not for banks and insurers).</li>
+      <li><b>Growing</b>: sales up at least ${R.growth5 ?? 3}% a year over 5 years, and not down more than ${Math.abs(R.growth1 ?? -5)}% over the last 12 months.</li>
+      <li><b>Profits not at an unusual high</b>: a net margin ${R.peakX ?? 1.5}× its 5-year average and ${R.peakPts ?? 3}+ points above is left out (a cycle peak or one-off gains make the P/E look cheap; e.g. Alphabet's investment gains).</li>
+      <li><b>Cheaper than usual</b>: P/E at least ${R.cheaper ?? 10}% below its usual (the middle of its last 5 fiscal years' P/E), on today's earnings and on next year's expected earnings, whichever is dearer.</li>
+    </ul>
+    <p>Sorted by how far below its usual P/E. A stock can be cheap for a good reason (slowing growth, a problem the numbers don't show yet), and Finnhub's ready-made ratios are sometimes wrong, so this is a list of names to look at, not advice: open a stock for the app's full check (fair value, health, outside views).</p>`;
+}
+async function renderIdeas(app, tok){
+  const el = $("#ideas-b", app); if(!el) return;
+  if(!ghOn()){ el.innerHTML = `The list is made each night in your private data repository, so it needs <b>Save to GitHub</b> switched on: <a href="#settings">Settings</a> → Save, import &amp; backup.`; return; }
+  let d;
+  try{ d = await ideasLoad(); }
+  catch(e){ if(!live(tok)) return;
+    el.innerHTML = e.code === "404" ? `No list yet: the first one is made overnight, after the US market closes.` : `Couldn't load the list: ${esc(e.message)}`; return; }
+  if(!live(tok)) return;
+  const own = new Set([...state.holdings.map(h => h.symbol), ...state.watchlist]);
+  const all = Array.isArray(d.ideas) ? d.ideas : [], rows = all.filter(r => !own.has(r.sym)), left = all.filter(r => own.has(r.sym)).map(r => r.sym);
+  const c = d.counts || {}, made = d.made ? new Date(d.made) : null, ageD = made ? (Date.now() - made) / 864e5 : 99;
+  const pc = v => { if(!isNum(v)) return "—"; const r = Math.round(v); return (r > 0 ? "+" : r < 0 ? "−" : "") + Math.abs(r) + "%"; };
+  const line = r => [
+    `P/E ${fmtX(r.pe)}${r.usedFwd ? ` (next year ${fmtX(r.fwdPe)})` : ""} · usual ${fmtX(r.usualPe)}`,
+    r.fin ? `return on equity ${pc(r.roe).replace("+", "")}` : isNum(r.roic) ? `return on capital ${pc(r.roic).replace("+", "")}` : `return on equity ${pc(r.roe).replace("+", "")}`,
+    `sales ${pc(r.g5)} a year over 5 years`,
+    isNum(r.ret52) ? `price ${pc(r.ret52)} in a year` : ""].filter(Boolean).join(" · ");
+  el.className = "";
+  el.innerHTML = `<p style="margin:0 0 8px"><b>${rows.length} idea${rows.length === 1 ? "" : "s"}</b> from ${c.checked || "?"} S&amp;P 500 companies checked ${made ? hhmm(made.toISOString()) : "?"}: ${c.quality ?? "?"} pass the quality tests, ${c.ideas ?? all.length} of them are also cheaper than their usual P/E${(c.ideas ?? 0) > all.length ? ` (the ${all.length} furthest below usual are kept)` : ""}. ${infoBtn("ideas", "How the Ideas list is made", ideasRules(d.rules))}</p>
+    ${ageD > 4 ? `<p class="callout small" style="margin:0 0 8px">The nightly check hasn't run since ${made ? fmtDay(ymd(made)) : "?"}: the figures may be out of date (GitHub → your data repository → Actions → Ideas).</p>` : ""}
+    ${left.length ? `<p class="small muted" style="margin:0 0 8px">Left out because you already own or watch them: ${left.map(esc).join(", ")}.</p>` : ""}
+    ${rows.length ? `<table class="ideastbl"><tbody>${rows.map(r => `<tr>
+      <td><a href="#stock-${encodeURIComponent(r.sym)}"><b>${esc(r.sym)}</b></a> <span class="muted">${esc(r.name || "")}</span>
+        <div class="small muted">${esc(r.sector || "")} · ${line(r)}</div></td>
+      <td class="num"><span class="badge b-cheap">${isNum(r.below) ? r.below.toFixed(0) : "?"}% below usual</span></td>
+      <td class="num"><button type="button" class="link" data-iwatch="${esc(r.sym)}">+ Watchlist</button></td></tr>`).join("")}</tbody></table>`
+      : `<p class="muted">Nothing new today: every stock that passed is already in your lists.</p>`}
+    <p class="small muted" style="margin:10px 0 0">A list of names to look at, not advice. Tap a stock for the full check.</p>`;
+  el.querySelectorAll("[data-iwatch]").forEach(b => b.onclick = () => {
+    const sym = b.dataset.iwatch; if(!state.watchlist.includes(sym) && !myHoldings().some(h => h.symbol === sym)) state.watchlist.push(sym);
+    save(); b.replaceWith(Object.assign(document.createElement("span"), { className: "small muted", textContent: "★ On watchlist" }));
+  });
+}
 async function renderEarnings(app, tok){
   const el = $("#earn-b", app); if(!el) return;
   const mineSet = new Set(state.holdings.filter(h => !isFundLike(h)).map(h => h.symbol));
