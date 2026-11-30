@@ -522,7 +522,7 @@ html.sharing .cmp-name{display:block}
   <a href="#settings" data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>Settings</a>
 </nav>
 <footer>
-  <b id="appver">Version 7.49</b> · 25 Nov 2026 · <a href="#" id="updchk">Check for updates</a><span id="syncstat"></span><span id="rqfoot"></span> ·
+  <b id="appver">Version 7.51</b> · 30 Nov 2026 · <a href="#" id="updchk">Check for updates</a><span id="syncstat"></span><span id="rqfoot"></span> ·
   For information only, not financial advice. Market data from Finnhub, Alpha Vantage and Twelve Data (free plans), usually delayed; economic data from FRED.
   Verdicts compare numbers with the stock's own past and with similar companies, and fair values and analyst forecasts are estimates; they are not buy or sell signals.
 </footer>
@@ -660,7 +660,7 @@ const fh = {
   news:    s => { const to=new Date(), from=new Date(Date.now()-14*864e5); return api("/company-news",{symbol:s,from:ymd(from),to:ymd(to)},"news"); },
   search:  q => api("/search", {q}, "search"),
   // Annual reports as filed (10-K). Large reply, so only a small summary per year is kept.
-  fin:     s => api("/stock/financials-reported", {symbol:s, freq:"annual", v:"2"}, "fin", shapeFinancials), // v=2 (7.46): saved copies before 7.46 lack debt due within a year and tax
+  fin:     s => api("/stock/financials-reported", {symbol:s, freq:"annual", v:"3"}, "fin", shapeFinancials), // v=3 (7.50): saved copies before 7.50 lack staff share pay (v=2, 7.46: debt due within a year and tax)
   finQ:    s => api("/stock/financials-reported", {symbol:s, freq:"quarterly", v:"2"}, "fin", shapeQuarters), // v=2 (7.44): saved copies before 7.44 lack reported EPS
 };
 /* ---- Annual reports: pick the few numbers the health score needs ---- */
@@ -672,7 +672,7 @@ const FIN_CONCEPTS = {
   liabEq:   ["LiabilitiesAndStockholdersEquity","EquityAndLiabilities"],
   equity:   ["StockholdersEquity","StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest","Equity","EquityAttributableToOwnersOfParent"],
   retained: ["RetainedEarningsAccumulatedDeficit","RetainedEarnings"],
-  ltDebt:   ["LongTermDebtNoncurrent","LongTermDebtAndCapitalLeaseObligations","LongTermDebt","NoncurrentPortionOfNoncurrentBorrowings","LongtermBorrowings"],
+  ltDebt:   ["LongTermDebtNoncurrent","LongTermDebtAndCapitalLeaseObligations","LongTermDebt","NoncurrentPortionOfNoncurrentBorrowings","LongtermBorrowings","OtherLongTermDebtNoncurrent"], // 7.50: Marvell reports it as "other"
   revenue:  ["Revenues","RevenuesNetOfInterestExpense","RevenueFromContractWithCustomerExcludingAssessedTax","SalesRevenueNet","RevenueFromContractWithCustomerIncludingAssessedTax","Revenue"],
   cogs:     ["CostOfRevenue","CostOfGoodsAndServicesSold","CostOfGoodsSold","CostOfSales"],
   gross:    ["GrossProfit"],
@@ -682,10 +682,12 @@ const FIN_CONCEPTS = {
   net:      ["NetIncomeLoss","ProfitLoss","NetIncomeLossAvailableToCommonStockholdersBasic","ProfitLossAttributableToOwnersOfParent"],
   stDebt:   ["LongTermDebtCurrent","DebtCurrent","ShortTermBorrowings","CommercialPaper"], // 7.46 (ROIC)
   tax:      ["IncomeTaxExpenseBenefit","IncomeTaxExpenseContinuingOperations"], // 7.46 (ROIC)
+  intExp:   ["InterestExpense","InterestExpenseNonoperating","InterestExpenseDebt"], // 7.50 (ROIC when there is no operating profit line: Nike)
   epsD:     ["EarningsPerShareDiluted","EarningsPerShareBasicAndDiluted","EarningsPerShareBasic"], // 7.44: as reported (incl. one-offs)
   shares:   ["WeightedAverageNumberOfDilutedSharesOutstanding","WeightedAverageNumberOfShareOutstandingBasicAndDiluted","WeightedAverageNumberOfSharesOutstandingBasic","AdjustedWeightedAverageShares","WeightedAverageShares"],
   epsDil:   ["EarningsPerShareDiluted","EarningsPerShareBasicAndDiluted","EarningsPerShareBasic","DilutedEarningsLossPerShare","BasicEarningsLossPerShare"],
   cfo:      ["NetCashProvidedByUsedInOperatingActivities","NetCashProvidedByUsedInOperatingActivitiesContinuingOperations","CashFlowsFromUsedInOperatingActivities"],
+  sbc:      ["ShareBasedCompensation","AllocatedShareBasedCompensationExpense","ShareBasedPayment","AdjustmentsForSharebasedPayments"], // 7.50: staff share pay (cash-flow add-back)
   capex:    ["PaymentsToAcquirePropertyPlantAndEquipment","PaymentsToAcquireProductiveAssets","PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"],
 };
 // Pull the chosen numbers out of one filing's statements.
@@ -703,6 +705,9 @@ function readReport(rep){
   }
   const y = { unit };
   for(const [k, names] of Object.entries(FIN_CONCEPTS)){ const n = names.find(n => isNum(items[n])); if(n) y[k] = items[n]; }
+  // Staff share pay under a company's own name (7.50, BE: "SharebasedCompensationAndIssuanceOfStock…"): the first share-pay line
+  // that isn't a tax payment, sale proceeds or a change in a balance.
+  if(!isNum(y.sbc)){ const n = Object.keys(items).find(c => /^(share|stock)-?based(compensation|payment)/i.test(c) && !/tax|proceeds|payments?related|increasedecrease|liabilit|thirdparty/i.test(c) && items[c] > 0); if(n) y.sbc = items[n]; }
   // Companies with several share classes (e.g. Alphabet) report share counts per class only:
   // net income ÷ earnings per share gives the total (EPS is the same for every class).
   if(!isNum(y.shares) && isNum(y.net) && isNum(y.epsDil) && y.epsDil !== 0 && y.net / y.epsDil > 0) y.shares = y.net / y.epsDil;
@@ -718,7 +723,7 @@ function shapeQuarters(j){
     const end = String(d.endDate||"").slice(0,10), start = String(d.startDate||"").slice(0,10);
     if(!end || seen.has(end)) continue; seen.add(end);
     const y = readReport(d.report);
-    out.push({ end, start, months: start ? monthsBetween(start, end) : 3, revenue: y.revenue, net: y.net, pretax: y.pretax, ebit: y.ebit, equity: y.equity, shares: y.shares, epsD: y.epsD });
+    out.push({ end, start, months: start ? monthsBetween(start, end) : 3, revenue: y.revenue, net: y.net, pretax: y.pretax, ebit: y.ebit, equity: y.equity, ltDebt: y.ltDebt, stDebt: y.stDebt, shares: y.shares, epsD: y.epsD });
   }
   return { q: out.sort((a,b) => b.end.localeCompare(a.end)).slice(0, 20) };
 }
@@ -1731,7 +1736,7 @@ function earnAdj(sym, cal){
 const peek = {
   td:  s => cacheGet("td:daily:" + s + ":1600"),
   av:  s => { fcHydrate(s); return cacheGet("av:EARNINGS_ESTIMATES:" + s); },
-  fin: s => cacheGet("/stock/financials-reported?" + new URLSearchParams({symbol:s, freq:"annual", v:"2"})),
+  fin: s => cacheGet("/stock/financials-reported?" + new URLSearchParams({symbol:s, freq:"annual", v:"3"})),
   earn:s => cacheGet("/calendar/earnings?" + new URLSearchParams({ symbol: s, from: ymd(new Date(Date.now() - 400*864e5)), to: ymd(new Date(Date.now() + 200*864e5)) })),
   finQ:s => cacheGet("/stock/financials-reported?" + new URLSearchParams({symbol:s, freq:"quarterly", v:"2"})),
 };
@@ -2650,7 +2655,7 @@ function parseAV(ovRes, estRes){
 //   * usual margin = median of the yearly net margins before the latest year (up to 7 years; profitable years only if that median is ≤ 2%)
 // Then the DCF counts the high profits (analysts' forecasts for the next two years when available) and lets them fade back
 // to its usual margins, on next year's sales level, over N years (slider, default 5). Peer P/E is skipped.
-function cycleInfo(met, eps, fcf, price, av){
+function cycleInfo(met, eps, fcf, price, av, sbcS){
   const mm = met && met.metric || {}, ann = met && met.series && met.series.annual || {};
   const byYear = arr => { const seen = new Set(), out = []; for(const x of (arr || [])) { const y = String(x.period || "").slice(0, 4); if(!y || seen.has(y) || !isNum(x.v)) continue; seen.add(y); out.push({ y, v: x.v }); } return out.sort((a, b) => b.y.localeCompare(a.y)); };
   const nm = byYear(ann.netMargin).slice(0, 10);
@@ -2667,7 +2672,9 @@ function cycleInfo(met, eps, fcf, price, av){
   const fm = byYear(ann.fcfMargin).filter(x => x.y < nm[0].y).slice(0, 7).map(x => x.v);
   const conv = isNum(fcf) && fcf > 0 ? Math.max(0.3, Math.min(1, fcf / eps)) : 0.6;
   const uf = fm.length >= 3 ? usualOf(fm) : null;
-  const usualFcf = uf ? uf.v : un.v * conv;
+  // Finnhub's yearly free-cash-flow margins count staff share pay as cash (7.50): taken off at last year's share of sales.
+  const sbcOff = uf && isNum(sbcS) && sbcS > 0 ? Math.min(sbcS, uf.v / 2) : 0;
+  const usualFcf = uf ? uf.v - sbcOff : un.v * conv;
   const ps = pick(mm, ["psTTM","psAnnual"]);
   const sales = isNum(mm.revenuePerShareTTM) && mm.revenuePerShareTTM > 0 ? mm.revenuePerShareTTM : isNum(ps) && ps > 0 && isNum(price) ? price / ps : NaN;
   if(!isNum(sales)) return null;
@@ -2675,7 +2682,7 @@ function cycleInfo(met, eps, fcf, price, av){
   const f = [av.fy1, av.fy2].filter(e => e && e.eps > 0).map(e => e.eps);
   const lift = f.length ? Math.max(1, Math.min(4, f[0] / eps)) : 1;
   const salesBase = sales * lift;
-  return { cur, usual: un.v, usualHow: un.how, usualFcf, fcfHow: uf ? uf.how : " (estimated from its usual profit margin)", years: prior.length,
+  return { cur, usual: un.v, usualHow: un.how, usualFcf, fcfHow: uf ? uf.how + (sbcOff ? `, less ${(sbcOff * 100).toFixed(1)}% of sales of staff share pay` : "") : " (estimated from its usual profit margin)", years: prior.length,
     sales, salesBase, lift, fcfEps: conv, fcst: f, normEps: salesBase * un.v, normFcf: salesBase * usualFcf, peakYear: nm[0].y };
 }
 // DCF for a company at a cyclical high: year-by-year free cash flow follows analysts' forecasts (converted at today's
@@ -2734,7 +2741,18 @@ function fvInputs(met, prof, price, av, rep){
   const startG = isNum(g1) ? Math.round(fadeAvg5(g1, 2.5) * 2) / 2 : 5;
   const startHow = isNum(g1) ? `${gHow}${Math.abs(g1 - g0) > 0.05 ? `, limited to ${fmtPct(g1, 0)}` : ""} for next year, with the growth above 2.5% halving every ${G_HALF} years after that` : null;
   const fin = isFinancialCo(prof);
-  const cy = fin ? null : cycleInfo(met, eps, fcf, price, av);
+  // Staff share pay (7.50): companies add it back to cash flow as "non-cash", but paying staff in shares hands part of the
+  // business to them, so owners never get that cash (MRVL: 42% of last year's free cash flow, NKE and PLTR about a third).
+  // Taken off free cash flow for every cash-flow method, per share from the latest annual report (diluted share count), if that
+  // report is under 18 months old. Annual reports' yearly figures get the same treatment below (fcfX).
+  const fcfRep = fcf; let sbcPS = NaN, sbcHow = "";
+  { const A = rep.fin && rep.fin.years && rep.fin.years[0];
+    if(!fin && A && isNum(A.sbc) && A.sbc > 0 && isNum(A.shares) && A.shares > 0 && (Date.now() - new Date(A.end)) < 548 * 864e5){
+      sbcPS = A.sbc / A.shares;
+      if(isNum(fcf)){ const share = isNum(A.fcf) && A.fcf > 0 ? A.sbc / A.fcf : NaN; fcf -= sbcPS;
+        sbcHow = ` Staff share pay of ${fmt(sbcPS)} per share (annual report for the year to ${fmtDay(A.end)}${isNum(share) ? `: ${(share * 100).toFixed(0)}% of that year's free cash flow` : ""}) is taken off the ${fmt(fcfRep)} reported: companies count it as non-cash, but paying staff in shares hands part of the business to them, so owners don't get that cash.`; } } }
+  const fcfX = y => isNum(y.fcf) ? y.fcf - (!fin && isNum(y.sbc) && y.sbc > 0 ? y.sbc : 0) : NaN;
+  const cy = fin ? null : cycleInfo(met, eps, fcf, price, av, (() => { const A = rep.fin && rep.fin.years && rep.fin.years[0]; return isNum(sbcPS) && A && A.revenue > 0 ? A.sbc / A.revenue : NaN; })());
   // Cash flow held down for now (7.16, GOOGL: free cash flow 5.24 a share against earnings of 19.19, from heavy AI spending):
   // when today's free cash flow is under 60% of what the company usually turns its earnings into (median of up to 5 earlier
   // annual reports, at least 3), the DCF starts halfway between today's figure and the usual one. Not for boom-and-bust
@@ -2743,10 +2761,10 @@ function fvInputs(met, prof, price, av, rep){
   // Usual cash conversion for the forecast DCF: total free cash flow ÷ total profit over the latest (up to 6) profitable annual
   // reports, at least 3. Totals, not a median of yearly ratios: years of tiny profits give wild ratios (CELH 2021: 4M profit).
   { const ys = ((rep.fin && rep.fin.years) || []).slice(0, 6).filter(y => isNum(y.fcf) && y.net > 0);
-    if(ys.length >= 3){ convU = ys.reduce((t, y) => t + y.fcf, 0) / ys.reduce((t, y) => t + y.net, 0); convN = ys.length; } }
+    if(ys.length >= 3){ convU = ys.reduce((t, y) => t + fcfX(y), 0) / ys.reduce((t, y) => t + y.net, 0); convN = ys.length; } }
   if(!fin && !cy && isNum(fcf) && fcf > 0 && isNum(eps) && eps > 0){
     const ys = ((rep.fin && rep.fin.years) || []).slice(1, 6).filter(y => isNum(y.fcf) && y.net > 0);
-    if(ys.length >= 3){ const conv = median(ys.map(y => y.fcf / y.net)), now = fcf / eps;
+    if(ys.length >= 3){ const conv = median(ys.map(y => fcfX(y) / y.net)), now = fcf / eps;
       if(conv >= 0.5 && now < 0.6 * conv){ fcf = (fcfRaw + eps * Math.min(conv, 1.2)) / 2;
         fcfHow = ` Today's free cash flow (${fmt(fcfRaw)} per share) is only ${(now * 100).toFixed(0)}% of earnings, against a usual ${(conv * 100).toFixed(0)}% (median of ${ys.length} earlier years), e.g. because of heavy investment, so the model starts halfway between today's figure and the usual one.`; } }
   }
@@ -2756,7 +2774,7 @@ function fvInputs(met, prof, price, av, rep){
   let fcd = null;
   const fy1 = av.fy1, fy2 = av.fy2;
   if(!fin && !cy && fy1 && fy2 && fy1.eps > 0 && fy2.eps > 0){
-    const c = isNum(convU) && convU > 0 ? { v: convU, how: `its usual ${(Math.min(convU, 1) * 100).toFixed(0)}% of earnings (free cash flow ÷ profit over its last ${convN} profitable years${convU > 1 ? `: ${(convU * 100).toFixed(0)}%, limited to 100% because analysts' earnings usually leave out one-off costs` : ""})` }
+    const c = isNum(convU) && convU > 0 ? { v: convU, how: `its usual ${(Math.min(convU, 1) * 100).toFixed(0)}% of earnings (free cash flow${isNum(sbcPS) ? " after staff share pay" : ""} ÷ profit over its last ${convN} profitable years${convU > 1 ? `: ${(convU * 100).toFixed(0)}%, limited to 100% because analysts' earnings usually leave out one-off costs` : ""})` }
       : isNum(fcfRaw) && fcfRaw > 0 && eps > 0 ? { v: fcfRaw / eps, how: `today's ${(Math.min(fcfRaw / eps, 1) * 100).toFixed(0)}% of earnings (too few profitable years in its reports for a usual share)` } : null;
     if(c){ const k = Math.min(c.v, 1); fcd = { f1: fy1.eps * k, f2: fy2.eps * k, e1: fy1.eps, e2: fy2.eps, d1: fy1.date, d2: fy2.date, n: fy2.n, conv: k, how: c.how }; }
   }
@@ -2766,7 +2784,8 @@ function fvInputs(met, prof, price, av, rep){
   let fwd = null;
   if(fcd && eps > 0 && fcd.e2 >= 1.5 * eps){ const m = Math.max(0, Math.min(12, (new Date(fcd.d1) - Date.now()) / (30.44 * 864e5)));
     fwd = { eps: (m / 12) * fcd.e1 + (1 - m / 12) * fcd.e2, m, jump: fcd.e2 / eps }; }
-  return { fin, eps, bvps, fcf, fcfRaw, fcfHow, fcd, fwd, past, pastMid, exp, startG, startHow, g1, gSrc, avRev, cal, ttm, epsG5: mm.epsGrowth5Y, roe: pick(mm, ["roeTTM","roeRfy","roe5Y"]), av, cy };
+  fcfHow = sbcHow + fcfHow;
+  return { fin, eps, bvps, fcf, fcfRaw, fcfRep, sbcPS, sbcHow, fcfHow, fcd, fwd, past, pastMid, exp, startG, startHow, g1, gSrc, avRev, cal, ttm, epsG5: mm.epsGrowth5Y, roe: pick(mm, ["roeTTM","roeRfy","roe5Y"]), av, cy };
 }
 function fvAssump(sym, inp){
   const s = state.fv[sym] || {};
@@ -2788,8 +2807,8 @@ function fvMethods(inp, a, met, fx){
     const pc = v => (v * 100).toFixed(0) + "%";
     const fc = cy.fcst.length ? `analysts' forecasts for the next ${cy.fcst.length === 1 ? "year" : cy.fcst.length + " years"} (earnings ${cy.fcst.map(e => fmt(e)).join(", then ")} per share, turned into cash at today's ${pc(cy.fcfEps)} cash-to-profit ratio)` : "no analysts' forecasts, so it starts from today's level";
     if(isNum(inp.fcf) && inp.fcf > 0) out.push({ name:"Discounted cash flow (profits back to normal)", v: cycleDcf(cy, inp.fcf, a.cy, a.r/100, a.gt/100), counted:true,
-      note:`Free cash flow of ${fmt(inp.fcf)} per share today; ${fc}; then fading to its usual level by year ${a.cy} (slider): ${pc(cy.usualFcf)} of sales${cy.fcfHow}, on sales of ${fmt(cy.salesBase)} per share${cy.lift > 1.001 ? " (next year's level, estimated from the forecasts)" : ""}, i.e. ${fmt(cy.normFcf)} per share; growing ${a.gt}% a year after that, valued at your ${a.r}% required return.` });
-    else out.push({ name:"Discounted cash flow (profits back to normal)", v:NaN, note:"Skipped: free cash flow is negative, so there is nothing to discount yet." });
+      note:`Free cash flow of ${fmt(inp.fcf)} per share today; ${fc}; then fading to its usual level by year ${a.cy} (slider): ${pc(cy.usualFcf)} of sales${cy.fcfHow}, on sales of ${fmt(cy.salesBase)} per share${cy.lift > 1.001 ? " (next year's level, estimated from the forecasts)" : ""}, i.e. ${fmt(cy.normFcf)} per share; growing ${a.gt}% a year after that, valued at your ${a.r}% required return.${inp.sbcHow || ""}` });
+    else out.push({ name:"Discounted cash flow (profits back to normal)", v:NaN, note:(inp.fcfRep > 0 ? `Skipped: free cash flow of ${fmt(inp.fcfRep)} per share turns negative once staff share pay (${fmt(inp.sbcPS)} per share) is taken off, so there is nothing to discount yet.` : "Skipped: free cash flow is negative, so there is nothing to discount yet.") });
     const peHist = history(met, RATIOS[0]);
     if(peHist && peHist.median > 0) out.push({ name:"Its usual P/E on normal profits", v: peHist.median * cy.normEps, counted:true,
       note:`Earnings at its usual ${pc(cy.usual)} profit margin${cy.usualHow} on sales of ${fmt(cy.salesBase)} per share = ${fmt(cy.normEps)} per share (today: ${fmt(inp.eps)}), × its usual P/E (last ${state.settings.years} years) of ${fmtX(peHist.median)}. Its usual P/E was earned over good and bad years alike, so it goes with normal profits, not today's.` });
@@ -2802,12 +2821,12 @@ function fvMethods(inp, a, met, fx){
   if(inp.fin) out.push({ name:"Discounted cash flow", v:NaN, note:"Skipped: for banks, lenders and insurers, cash flow includes loans made and customers' money held (e.g. premiums waiting to pay claims), so it isn't free cash the owners can take out." });
   else if(inp.fcd){ const d = inp.fcd, g1 = g1FromAvg(a.g / 100, a.gt / 100), path = fcDcfPath(d.f1, d.f2, g1, a.gt / 100);
     out.push({ name:"Discounted cash flow (analysts' forecasts first)", v: fcDcf(d.f1, d.f2, g1, a.r/100, a.gt/100), counted:true,
-      note:`Years 1 and 2 from analysts' earnings forecasts: ${fmt(d.e1)} per share for the year to ${fmtDay(d.d1)} and ${fmt(d.e2)} for the year to ${fmtDay(d.d2)}${isNum(d.n) ? ` (${d.n} analysts)` : ""}, turned into free cash flow at ${d.how}: ${fmt(d.f1)} and ${fmt(d.f2)} per share. From year 3 it grows ${fmtPct(Math.pow(path[2] / path[1], 1) * 100 - 100, 1)}, slowing each year (the growth above ${a.gt}% halving every ${G_HALF} years, the same fade as a ${a.g}% average over 5 years on the growth slider) to ${a.gt}% after year 10; valued at your ${a.r}% required return. Today's free cash flow: ${isNum(inp.fcfRaw) ? fmt(inp.fcfRaw) + " per share" : "not reported"}.` });
+      note:`Years 1 and 2 from analysts' earnings forecasts: ${fmt(d.e1)} per share for the year to ${fmtDay(d.d1)} and ${fmt(d.e2)} for the year to ${fmtDay(d.d2)}${isNum(d.n) ? ` (${d.n} analysts)` : ""}, turned into free cash flow at ${d.how}: ${fmt(d.f1)} and ${fmt(d.f2)} per share. From year 3 it grows ${fmtPct(Math.pow(path[2] / path[1], 1) * 100 - 100, 1)}, slowing each year (the growth above ${a.gt}% halving every ${G_HALF} years, the same fade as a ${a.g}% average over 5 years on the growth slider) to ${a.gt}% after year 10; valued at your ${a.r}% required return. Today's free cash flow: ${isNum(inp.fcfRaw) ? fmt(inp.fcfRaw) + " per share" : "not reported"}${isNum(inp.sbcPS) && isNum(inp.fcfRaw) ? ` after staff share pay of ${fmt(inp.sbcPS)} per share (reported: ${fmt(inp.fcfRep)}; companies count share pay as non-cash, but it hands part of the business to staff, so owners don't get that cash)` : ""}.` });
   }
   else if(isNum(inp.fcf) && inp.fcf > 0){
     out.push({ name:"Discounted cash flow", v: dcfPerShare(inp.fcf, a.g/100, a.r/100, a.gt/100), counted:true,
       note:`Free cash flow of ${fmt(inp.fcf)} per share, growing ${a.g}% a year for 5 years, slowing to ${a.gt}% by year 10, valued at your ${a.r}% required return.${inp.fcfHow || ""}` });
-  } else out.push({ name:"Discounted cash flow", v:NaN, note: isNum(inp.fcf) ? "Skipped: free cash flow is negative, so there is nothing to discount yet." : "Skipped: no free cash flow data." });
+  } else out.push({ name:"Discounted cash flow", v:NaN, note: isNum(inp.fcf) ? (inp.fcfRep > 0 ? `Skipped: free cash flow of ${fmt(inp.fcfRep)} per share turns negative once staff share pay (${fmt(inp.sbcPS)} per share) is taken off, so there is nothing to discount yet.` : "Skipped: free cash flow is negative, so there is nothing to discount yet.") : "Skipped: no free cash flow data." });
   const epsOk = isNum(inp.eps) && inp.eps > 0;
   const peNote = (label, raw, ad, gThen, who) => {
     let t = `Earnings of ${fmt(inp.eps)} per share × ${label} of ${fmtX(raw)}`;
@@ -2943,7 +2962,7 @@ function renderFairValue(app, sym, met, prof, price, peerP, avP, tok, repP){
       rev = `<p style="margin:0 0 6px">${vb}</p><p style="margin:0">${revHead} The slider is set to ${a.cy} years.</p>
         <p class="small muted" style="margin-bottom:0">Same cash-flow model as the fair value above (forecasts, then a fade to its usual margins); only the number of years changes.</p>`;
     } else if(inp.fin) rev = `<p class="muted small">Not used for banks, lenders and insurers: their cash flow isn't free cash (see the discounted cash flow note below).</p>`;
-    else if(!isNum(inp.fcf) || inp.fcf <= 0) rev = `<p class="muted small">Reverse DCF needs positive free cash flow, which this company doesn't have right now.</p>`;
+    else if(!isNum(inp.fcf) || inp.fcf <= 0) rev = `<p class="muted small">Reverse DCF needs positive free cash flow, which this company doesn't have right now${inp.fcfRep > 0 ? " once staff share pay is taken off" : ""}.</p>`;
     else {
       const igp = ig * 100, ref = inp.startG;
       const expTxt = inp.exp ? `Analysts expect earnings to grow <b>${fmtPct(inp.exp.g,1)}</b> next year; if the growth above ${a.gt}% then halves every ${G_HALF} years, that averages about <b>${fmtPct(fadeAvg5(inp.exp.g, a.gt),1)}</b> a year over the next 5. ` : "";
@@ -2956,7 +2975,7 @@ function renderFairValue(app, sym, met, prof, price, peerP, avP, tok, repP){
       else vb = `<span class="badge b-rich">Above what the data suggests</span>`;
       const head = igp === -Infinity ? `Today's price would be justified even if free cash flow <b>shrank 50% a year</b>.`
         : igp === Infinity ? `Today's price needs free cash flow to <b>grow more than 150% a year</b> for 5 years.`
-        : `Today's price assumes free cash flow grows <b>${igp.toFixed(1)}% a year</b> for the next 5 years, then slows to ${a.gt}%.`;
+        : `Today's price assumes free cash flow${isNum(inp.sbcPS) ? " (after staff share pay)" : ""} grows <b>${igp.toFixed(1)}% a year</b> for the next 5 years, then slows to ${a.gt}%.`;
       revHead = head; revPast = expTxt + pastTxt;
       rev = `<p style="margin:0 0 6px">${vb}</p><p style="margin:0">${head} ${expTxt}${pastTxt}</p>
         <p class="small muted" style="margin-bottom:0">The badge compares the growth priced in with the app's starting growth of ${ref}% a year. ${inp.startHow ? "That is based on: " + inp.startHow + "." : "There's no growth data, so that is a cautious 5%."}</p>`;
@@ -3635,22 +3654,37 @@ function altman(y0, mcapM, prof){
 // (owner: big companies' heavy spending on new capacity would pull it down for years before the profits arrive).
 // After-tax operating profit ÷ money invested (shareholders' equity + debt), invested money averaged over the year.
 // Tax at the year's own rate (tax ÷ profit before tax, 0–35%), 21% when that's missing. Not shown for banks and insurers.
-function roicYears(ys){
+// 7.50: Finnhub's copy of a just-filed report often has no balance sheet (SanDisk, Nike, Marvell): the newest quarterly
+// report within that year that has one stands in for the year end. A company with no operating profit line (Nike) uses
+// profit before tax + interest paid. The history stops at a gap of more than 2½ years (SanDisk 2012 and Marvell 2013
+// were reports of an earlier company or a long gap).
+function roicYears(ys, qs){
   const ic = y => y && isNum(y.equity) ? y.equity + Math.max(0, y.ltDebt || 0) + Math.max(0, y.stDebt || 0) : NaN;
-  return ys.map((y, i) => { const p = ys[i + 1], a = ic(y), b = ic(p), avg = isNum(b) ? (a + b) / 2 : a;
+  const keep = [];
+  for(const y of ys){ const last = keep[keep.length - 1]; if(last && (new Date(last.end) - new Date(y.end)) / (365.25*864e5) > 2.5) break; keep.push(y); }
+  return keep.map((y, i) => {
+    const p = keep[i + 1]; let q = null, yb = y;
+    if(!isNum(y.equity) && qs && qs.length){ // the year-end balance sheet is missing: newest quarter in that year with one
+      q = qs.find(x => isNum(x.equity) && x.end <= y.end && (!p || x.end > p.end));
+      if(q) yb = { equity: q.equity, ltDebt: isNum(q.ltDebt) ? q.ltDebt : p && p.ltDebt, stDebt: isNum(q.stDebt) ? q.stDebt : p && p.stDebt };
+    }
+    const a = ic(yb), b = ic(p), avg = isNum(b) ? (a + b) / 2 : a;
+    const op = isNum(y.ebit) ? y.ebit : isNum(y.pretax) ? y.pretax + Math.max(0, y.intExp || 0) : NaN;
     const tr = isNum(y.tax) && isNum(y.pretax) && y.pretax > 0 ? Math.min(0.35, Math.max(0, y.tax / y.pretax)) : 0.21;
-    return { year: String(y.end || "").slice(0, 4), v: isNum(y.ebit) && isNum(avg) && avg > 0 ? y.ebit * (1 - tr) / avg * 100 : NaN, debtSt: isNum(y.stDebt) }; });
+    return { year: String(y.end || "").slice(0, 4), end: y.end, v: isNum(op) && isNum(avg) && avg > 0 ? op * (1 - tr) / avg * 100 : NaN,
+      debtSt: isNum(yb.stDebt), qEnd: q && q.end, noOp: !isNum(y.ebit) && isNum(op) };
+  });
 }
-function roicItem(ys, item){
+function roicItem(ys, item, qs){
   // newest year with the figures (Finnhub's copy of a just-filed report can lack the balance sheet: MU, NKE)
-  const r = roicYears(ys || []), at = Math.max(0, r.findIndex(x => isNum(x.v))), r0 = r[at] || {}, past = r.slice(at + 1, at + 5).filter(x => isNum(x.v));
+  const r = roicYears(ys || [], qs), at = Math.max(0, r.findIndex(x => isNum(x.v))), r0 = r[at] || {}, past = r.slice(at + 1, at + 5).filter(x => isNum(x.v));
   const pcR = v => v > 100 ? "over 100%" : v < -100 ? "below −100%" : `${v.toFixed(0)}%`; // tiny invested money (negative equity) gives silly percentages
   const lo = 3, hi = 18; // label: Strong ≥ 13.5%, OK ≥ 9%, Weak below (the app's usual 0.7 / 0.4 of the way)
-  const end = (ys[at] && ys[at].end) || "";
+  const end = r0.end || "";
   const why = `<p style="margin:0 0 8px"><b>What it is:</b> after-tax operating profit ÷ the money invested in the business (shareholders' equity + debt, averaged over the year). Unlike return on equity, borrowing can't make it look better.</p>
     <p style="margin:0 0 8px"><b>Label:</b> Strong ≥ 13.5%, OK 9–13.5%, weak below 9%. A typical company's cost of money is 8–10% a year, so below that the business earns less than its money costs.</p>
     <p style="margin:0 0 8px"><b>Not counted in the score:</b> heavy investment in new capacity (data centres, factories) lowers it for a few years before the profits arrive.</p>
-    <p style="margin:0" class="muted">From the company's annual reports (Finnhub); tax at the year's own rate (21% if missing)${at > 0 && isNum(r0.v) ? "; the newest report lacks the figures, so the year before is shown" : ""}${r0.debtSt === false ? "; debt due within a year isn't in this report, so the figure may be a little high" : ""}. Years beyond ±100% (tiny or negative equity) are shown as over / below 100%.</p>`;
+    <p style="margin:0" class="muted">From the company's annual reports (Finnhub); tax at the year's own rate (21% if missing)${at > 0 && isNum(r0.v) ? "; the newest report lacks the figures, so the year before is shown" : ""}${r0.qEnd ? `; that report's balance sheet is missing, so the one from the quarterly report to ${fmtMonth(r0.qEnd)} is used` : ""}${r0.noOp ? "; the company doesn't report an operating profit line, so profit before tax plus interest paid is used" : ""}${r0.debtSt === false ? "; debt due within a year isn't in this report, so the figure may be a little high" : ""}. Years beyond ±100% (tiny or negative equity) are shown as over / below 100%.</p>`;
   const x = item("Return on invested capital (ROIC)", r0.v, v => Math.abs(v) > 100 ? pcR(v) : v.toFixed(1) + "%", lo, hi,
     `Year to ${end ? fmtMonth(end) : "?"}${past.length ? ` · earlier: ${past.map(p => `${p.year} ${pcR(p.v)}`).join(", ")}` : ""} ${infoBtn("roic", "Return on invested capital (ROIC)", why)}`);
   x.info = true; return x;
@@ -3697,7 +3731,7 @@ function healthScore(mm, prof, fin, finQ){
     fc ? item("Pre-tax margin", om.v, pct, 0, 20, "Profit before tax ÷ revenue (used instead of operating margin for financial companies). Full marks ≥ 20% · zero at 0% or below" + om.note)
        : item("Operating margin", om.v, pct, 0, 20, "Full marks ≥ 20% · zero at 0% or below" + om.note),
     item("Return on equity", roe.v, pct, 5, 20, fc ? "Full marks ≥ 20% · zero below 5% (banks: 10–15% is typical)" + roe.note : "Full marks ≥ 20% · zero below 5%" + roe.note),
-    ...(fc ? [] : [roicItem(ysRaw, item)]),
+    ...(fc ? [] : [roicItem(ysRaw, item, finQ && finQ.q)]),
   ]);
   // 2. Balance sheet
   const de = pick(mm, ["totalDebt/totalEquityQuarterly","totalDebt/totalEquityAnnual"]);
