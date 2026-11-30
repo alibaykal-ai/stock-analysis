@@ -118,7 +118,7 @@ h3{font-size:14px;margin:18px 0 8px}
 .news a{display:block;padding:8px 0;border-bottom:1px solid var(--line);color:var(--ink)}
 .news a:last-child{border-bottom:none}
 .news small{color:var(--muted);display:block}
-/* 7.50 pull to refresh prices (iPhone home-screen app) + the same note after ↻ Refresh */
+/* 7.52 pull to refresh prices (iPhone home-screen app) + the same note after ↻ Refresh */
 #ptr{position:fixed;left:50%;top:calc(var(--hdr,55px) + 8px);z-index:30;transform:translate(-50%,var(--ptr-y,-60px));opacity:var(--ptr-o,0);display:flex;align-items:center;gap:8px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:14px;font-weight:600;box-shadow:0 6px 18px rgba(0,0,0,.16);pointer-events:none;width:max-content;max-width:calc(100% - 32px);text-align:center;line-height:1.3}
 #ptr.settle{transition:transform .25s ease,opacity .25s ease}
 #ptr .ptr-arrow{display:inline-block;transition:transform .2s ease;font-size:16px;line-height:1}
@@ -522,7 +522,7 @@ html.sharing .cmp-name{display:block}
   <a href="#settings" data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>Settings</a>
 </nav>
 <footer>
-  <b id="appver">Version 7.51</b> · 30 Nov 2026 · <a href="#" id="updchk">Check for updates</a><span id="syncstat"></span><span id="rqfoot"></span> ·
+  <b id="appver">Version 7.52</b> · 30 Nov 2026 · <a href="#" id="updchk">Check for updates</a><span id="syncstat"></span><span id="rqfoot"></span> ·
   For information only, not financial advice. Market data from Finnhub, Alpha Vantage and Twelve Data (free plans), usually delayed; economic data from FRED.
   Verdicts compare numbers with the stock's own past and with similar companies, and fair values and analyst forecasts are estimates; they are not buy or sell signals.
 </footer>
@@ -567,7 +567,7 @@ const normSym = s => String(s||"").trim().toUpperCase();
 const API = "https://finnhub.io/api/v1";
 class ApiError extends Error{ constructor(msg, code){ super(msg); this.code = code; } }
 const callTimes = [];
-let fhWant = 0; // 7.50: prices (/quote) go ahead of reports and other background requests, which use at most 45 of the 55
+let fhWant = 0; // 7.52: prices (/quote) go ahead of reports and other background requests, which use at most 45 of the 55
 async function throttle(prio){
   // Free plan: 60 calls/minute. Stay under 55.
   if(prio) fhWant++;
@@ -1477,7 +1477,7 @@ function viewHome(app, tok){
     if(same && homeSec !== "list"){ homeSec = "list"; showSec(); window.scrollTo(0, 0); } else { homeSec = "list"; viewHome(app, ++renderToken); } });
   $("#addbtn", app).onclick = () => { addOpen = !addOpen; const f = $(".addfold", app); f.classList.toggle("open", addOpen); const b = $("#addbtn", app); b.textContent = addOpen ? "Close" : "+ Add"; b.setAttribute("aria-expanded", addOpen); if(addOpen) $("#addsym", app).focus(); };
   { const eb = $("#editlist", app); if(eb) eb.onclick = () => { const t = $(".listtbl", app), on = t.classList.toggle("editing"); eb.textContent = on ? "Done" : "Edit"; eb.setAttribute("aria-pressed", on); }; }
-  $("#refresh", app).onclick = () => refreshPrices(); // 7.50: same as pulling down on the iPhone (note under the header)
+  $("#refresh", app).onclick = () => refreshPrices(); // 7.52: same as pulling down on the iPhone (note under the header)
   $("#addform", app).onsubmit = e => {
     e.preventDefault();
     const sym = normSym($("#addsym", app).value); if(!sym) return;
@@ -6074,7 +6074,7 @@ async function ghConnect(repo, token){
 }
 const setHdr = () => { const h = document.querySelector("header"); if(h) document.documentElement.style.setProperty("--hdr", h.offsetHeight + "px"); };
 setHdr(); window.addEventListener("resize", setHdr);
-/* ================= Pull to refresh (7.50) ================= */
+/* ================= Pull to refresh (7.52) ================= */
 // The iPhone home-screen app has no pull-to-refresh of its own. Pulling down at the top of My Stocks, a stock page or
 // Compare fetches fresh prices (Finnhub quotes only: 1 request per stock, no daily limit; Twelve Data and Alpha Vantage
 // are never touched) and redraws the page from saved data. Also checks for a new app version.
