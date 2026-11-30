@@ -82,7 +82,8 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--neutralbg)}
 .verdict{margin:0 0 10px;font-size:15px}
 p.about-n{margin:-6px 2px 14px;font-size:14px} /* 7.35: the page's caveats in one place */ .verdict .badge{margin-right:4px}
 .howto{margin:6px 0 0} .howto ul{margin:6px 0 0;padding-left:18px} .howto li{margin:3px 0}
-.howline{margin:8px 0 0;font-size:14px} #abpop .howto{margin:0} #abpop .howto p{margin:0 0 8px} #abpop .howto p:last-child{margin-bottom:0} #abpop .howto p.muted{color:inherit} /* 7.55 */
+.howline{margin:8px 0 0;font-size:14px} .howline .abbtn{white-space:normal;text-align:left}
+@media (max-width:700px){ .abbtn.infobtn{padding:12px 16px;margin:-12px -12px} .howline .abbtn.infobtn{padding:12px 4px;margin:-12px 0} } /* 7.55: a bare ⓘ is a 44px tap target */ #abpop .howto{margin:0} #abpop .howto p{margin:0 0 8px} #abpop .howto p:last-child{margin-bottom:0} #abpop .howto p.muted{color:inherit} /* 7.55 */
 @media (min-width:701px){#abpop{max-height:calc(100vh - 16px);overflow:auto}}
 input.pj-in.pj-ed{border-color:var(--accent);background:var(--infobg);font-weight:600}
 .range{position:relative;height:6px;background:var(--neutralbg);border-radius:3px;min-width:80px}
@@ -3404,7 +3405,7 @@ function renderProjection(app, sym, met, prof, price, finP, peerP, avP, tok){
           <li><b>Bull:</b> growth a third higher (at least 3 points), profit margin 15% higher, P/E from its usual middle to its usual high (never above it: higher growth and a record P/E would count the good news twice).</li>
         </ul>
         <p class="small muted" style="margin-bottom:0">How it works: sales = last year × (1 + growth); profit = sales × margin; EPS = profit ÷ shares; price = EPS × P/E; return a year = (price ÷ today's price) to the power of (1 ÷ years), minus 1.
-          Your values are saved for this stock and shared between your devices through your GitHub file. No extra data requests: everything comes from figures the app already has.</p>`, "How to read this, and where the app's numbers come from")}`;
+          Your values are saved for this stock and shared between your devices through your GitHub file. No extra data requests: everything comes from figures the app already has.</p>`, "How to read this", "How to read this, and where the app's numbers come from")}`;
     glanceSet();
     { const yd = $("#pj-years", el); if(yd) yd.ontoggle = () => { pjYearsOpen = yd.open; }; }
     el.querySelectorAll(".pj-in").forEach(inp => {
