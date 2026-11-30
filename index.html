@@ -5720,6 +5720,7 @@ function ideasRules(R){
       <li><b>Debt manageable</b>: total debt at most ${R.debtEq ?? 1.5}× equity, or operating profit covering interest ${R.cover ?? 10} times (not for banks and insurers).</li>
       <li><b>Growing</b>: sales up at least ${R.growth5 ?? 3}% a year over 5 years, and not down more than ${Math.abs(R.growth1 ?? -5)}% over the last 12 months.</li>
       <li><b>Profits not at an unusual high</b>: a net margin ${R.peakX ?? 1.5}× its 5-year average and ${R.peakPts ?? 3}+ points above is left out (a cycle peak or one-off gains make the P/E look cheap; e.g. Alphabet's investment gains).</li>
+      <li><b>Sales boom</b> (shown, with a warning): sales up ${R.boom ?? 100}% or more over the last 12 months. Profits from a boom may not last (e.g. Supermicro, from AI server demand), so its low P/E can mislead: the margin test above can't see it when margins stay normal and only sales jump.</li>
       <li><b>Cheaper than usual</b>: P/E at least ${R.cheaper ?? 10}% below its usual (the middle of its last 5 fiscal years' P/E), on today's earnings and on next year's expected earnings, whichever is dearer.</li>
     </ul>
     <p>Sorted by how far below its usual P/E. A stock can be cheap for a good reason (slowing growth, a problem the numbers don't show yet), and Finnhub's ready-made ratios are sometimes wrong, so this is a list of names to look at, not advice: open a stock for the app's full check (fair value, health, outside views).</p>`;
@@ -5739,7 +5740,7 @@ async function renderIdeas(app, tok){
   const line = r => [
     `P/E ${fmtX(r.pe)}${r.usedFwd ? ` (next year ${fmtX(r.fwdPe)})` : ""} · usual ${fmtX(r.usualPe)}`,
     r.fin ? `return on equity ${pc(r.roe).replace("+", "")}` : isNum(r.roic) ? `return on capital ${pc(r.roic).replace("+", "")}` : `return on equity ${pc(r.roe).replace("+", "")}`,
-    `sales ${pc(r.g5)} a year over 5 years`,
+    `sales ${pc(r.g5)} a year over 5 years${isNum(r.g1) && r.g1 >= ((d.rules && d.rules.boom) ?? 100) ? ` and ${pc(r.g1)} in the last 12 months` : ""}`,
     isNum(r.ret52) ? `price ${pc(r.ret52)} in a year` : ""].filter(Boolean).join(" · ");
   el.className = "";
   el.innerHTML = `<p style="margin:0 0 8px"><b>${rows.length} idea${rows.length === 1 ? "" : "s"}</b> from ${c.checked || "?"} S&amp;P 500 companies checked ${made ? hhmm(made.toISOString()) : "?"}: ${c.quality ?? "?"} pass the quality tests, ${c.ideas ?? all.length} of them are also cheaper than their usual P/E${(c.ideas ?? 0) > all.length ? ` (the ${all.length} furthest below usual are kept)` : ""}. ${infoBtn("ideas", "How the Ideas list is made", ideasRules(d.rules))}</p>
@@ -5748,7 +5749,7 @@ async function renderIdeas(app, tok){
     ${rows.length ? `<table class="ideastbl"><tbody>${rows.map(r => `<tr>
       <td><a href="#stock-${encodeURIComponent(r.sym)}"><b>${esc(r.sym)}</b></a> <span class="muted">${esc(r.name || "")}</span>
         <div class="small muted">${esc(r.sector || "")} · ${line(r)}</div></td>
-      <td class="num"><span class="badge b-cheap">${isNum(r.below) ? r.below.toFixed(0) : "?"}% below usual</span></td>
+      <td class="num"><span class="badge b-cheap">${isNum(r.below) ? r.below.toFixed(0) : "?"}% below usual</span>${isNum(r.g1) && r.g1 >= ((d.rules && d.rules.boom) ?? 100) ? ` <span class="badge b-warn" title="Sales ${pc(r.g1)} in a year: profits from a boom may not last">Sales boom</span>` : ""}</td>
       <td class="num"><button type="button" class="link" data-iwatch="${esc(r.sym)}">+ Watchlist</button></td></tr>`).join("")}</tbody></table>`
       : `<p class="muted">Nothing new today: every stock that passed is already in your lists.</p>`}
     <p class="small muted" style="margin:10px 0 0">A list of names to look at, not advice. Tap a stock for the full check.</p>`;
