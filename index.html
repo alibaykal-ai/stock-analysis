@@ -83,7 +83,7 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--neutralbg)}
 p.about-n{margin:-6px 2px 14px;font-size:14px} /* 7.35: the page's caveats in one place */ .verdict .badge{margin-right:4px}
 .howto{margin:6px 0 0} .howto ul{margin:6px 0 0;padding-left:18px} .howto li{margin:3px 0}
 .howline{margin:8px 0 0;font-size:14px} .howline .abbtn{white-space:normal;text-align:left}
-@media (max-width:700px){ .abbtn.infobtn{padding:12px 16px;margin:-12px -12px} .howline .abbtn.infobtn{padding:12px 4px;margin:-12px 0} } /* 7.55: a bare ⓘ is a 44px tap target */ #abpop .howto{margin:0} #abpop .howto p{margin:0 0 8px} #abpop .howto p:last-child{margin-bottom:0} #abpop .howto p.muted{color:inherit} /* 7.55 */
+@media (max-width:700px){ .abbtn.infobtn{padding:12px 16px;margin:-12px -12px} .howline .abbtn.infobtn{padding:12px 4px;margin:-12px 0} } /* 7.56: a bare ⓘ is a 44px tap target */ #abpop .howto{margin:0} #abpop .howto p{margin:0 0 8px} #abpop .howto p:last-child{margin-bottom:0} #abpop .howto p.muted{color:inherit} /* 7.56 */
 @media (min-width:701px){#abpop{max-height:calc(100vh - 16px);overflow:auto}}
 input.pj-in.pj-ed{border-color:var(--accent);background:var(--infobg);font-weight:600}
 .range{position:relative;height:6px;background:var(--neutralbg);border-radius:3px;min-width:80px}
@@ -530,7 +530,7 @@ html.sharing .cmp-name{display:block}
   <a href="#settings" data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>Settings</a>
 </nav>
 <footer>
-  <b id="appver">Version 7.55</b> · 30 Nov 2026 · <a href="#" id="updchk">Check for updates</a><span id="syncstat"></span><span id="rqfoot"></span> ·
+  <b id="appver">Version 7.56</b> · 1 Dec 2026 · <a href="#" id="updchk">Check for updates</a><span id="syncstat"></span><span id="rqfoot"></span> ·
   For information only, not financial advice. Market data from Finnhub, Alpha Vantage and Twelve Data (free plans), usually delayed; economic data from FRED.
   Verdicts compare numbers with the stock's own past and with similar companies, and fair values and analyst forecasts are estimates; they are not buy or sell signals.
 </footer>
@@ -3431,7 +3431,7 @@ function edgeFade(){ document.querySelectorAll(".side, .jump").forEach(el => { c
 window.addEventListener("resize", edgeFade);
 new MutationObserver(() => { clearTimeout(edgeFade.t); edgeFade.t = setTimeout(edgeFade, 150); }).observe(document.documentElement, { childList: true, subtree: true });
 // 7.29 (UX): explanations behind one fold, the verdict stays visible
-// 7.55 (owner, iPhone screenshot of Fair value: "make these informational text collapsed under circled i… i've read these
+// 7.56 (owner, iPhone screenshot of Fair value: "make these informational text collapsed under circled i… i've read these
 // text several times already"): every "How to read this" is an ⓘ line that opens the same pop-up as About these numbers
 // (Mac hover / click, iPhone sheet) instead of a fold that pushes the page down. Keyed by its text, so re-renders reuse it.
 const infoKey = t => { let h = 0; for(let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return "h" + (h >>> 0).toString(36); };
@@ -4109,7 +4109,7 @@ function renderOutside(app, sym){
       ${r.dropped.length ? `<p class="small muted" style="margin:6px 0 0">Left out: ${r.dropped.map(esc).join("; ")}.</p>` : ""}
       <p class="small muted" style="margin:6px 0 0">Looked up ${ovAge(o.t)} by ${esc(o.by || "Claude Haiku 5.5")}${o.cost ? `, cost ${/^under/.test(o.cost) ? "" : "about "}${o.cost}` : ""}. Open the links to check the figures.</p>`;
   }
-  // 7.55: the explanation moved behind an ⓘ by the heading (owner: "i've read these text several times already"); the cost
+  // 7.56: the explanation moved behind an ⓘ by the heading (owner: "i've read these text several times already"); the cost
   // stays next to the button, so a paid check is never a surprise
   const what = `<p>A second opinion on our range: Claude (Haiku, the cheapest model) searches reputable finance sites (Morningstar, StockAnalysis, MarketBeat, Yahoo Finance and others it can reach) for <b>published fair value estimates</b> of this stock and the <b>analysts' average price target</b>.</p>
     <p>The app keeps only figures from pages Claude actually found, links each one, and compares them with our range. AI can misread a page, so open the links to check anything important.</p>
