@@ -515,7 +515,7 @@ html.sharing .cmp-name{display:block}
   <a href="#settings" data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>Settings</a>
 </nav>
 <footer>
-  <b id="appver">Version 7.50</b> · 30 Nov 2026 · <a href="#" id="updchk">Check for updates</a><span id="syncstat"></span><span id="rqfoot"></span> ·
+  <b id="appver">Version 7.51</b> · 30 Nov 2026 · <a href="#" id="updchk">Check for updates</a><span id="syncstat"></span><span id="rqfoot"></span> ·
   For information only, not financial advice. Market data from Finnhub, Alpha Vantage and Twelve Data (free plans), usually delayed; economic data from FRED.
   Verdicts compare numbers with the stock's own past and with similar companies, and fair values and analyst forecasts are estimates; they are not buy or sell signals.
 </footer>
@@ -663,7 +663,7 @@ const FIN_CONCEPTS = {
   liabEq:   ["LiabilitiesAndStockholdersEquity","EquityAndLiabilities"],
   equity:   ["StockholdersEquity","StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest","Equity","EquityAttributableToOwnersOfParent"],
   retained: ["RetainedEarningsAccumulatedDeficit","RetainedEarnings"],
-  ltDebt:   ["LongTermDebtNoncurrent","LongTermDebtAndCapitalLeaseObligations","LongTermDebt","NoncurrentPortionOfNoncurrentBorrowings","LongtermBorrowings"],
+  ltDebt:   ["LongTermDebtNoncurrent","LongTermDebtAndCapitalLeaseObligations","LongTermDebt","NoncurrentPortionOfNoncurrentBorrowings","LongtermBorrowings","OtherLongTermDebtNoncurrent"], // 7.50: Marvell reports it as "other"
   revenue:  ["Revenues","RevenuesNetOfInterestExpense","RevenueFromContractWithCustomerExcludingAssessedTax","SalesRevenueNet","RevenueFromContractWithCustomerIncludingAssessedTax","Revenue"],
   cogs:     ["CostOfRevenue","CostOfGoodsAndServicesSold","CostOfGoodsSold","CostOfSales"],
   gross:    ["GrossProfit"],
@@ -673,6 +673,7 @@ const FIN_CONCEPTS = {
   net:      ["NetIncomeLoss","ProfitLoss","NetIncomeLossAvailableToCommonStockholdersBasic","ProfitLossAttributableToOwnersOfParent"],
   stDebt:   ["LongTermDebtCurrent","DebtCurrent","ShortTermBorrowings","CommercialPaper"], // 7.46 (ROIC)
   tax:      ["IncomeTaxExpenseBenefit","IncomeTaxExpenseContinuingOperations"], // 7.46 (ROIC)
+  intExp:   ["InterestExpense","InterestExpenseNonoperating","InterestExpenseDebt"], // 7.50 (ROIC when there is no operating profit line: Nike)
   epsD:     ["EarningsPerShareDiluted","EarningsPerShareBasicAndDiluted","EarningsPerShareBasic"], // 7.44: as reported (incl. one-offs)
   shares:   ["WeightedAverageNumberOfDilutedSharesOutstanding","WeightedAverageNumberOfShareOutstandingBasicAndDiluted","WeightedAverageNumberOfSharesOutstandingBasic","AdjustedWeightedAverageShares","WeightedAverageShares"],
   epsDil:   ["EarningsPerShareDiluted","EarningsPerShareBasicAndDiluted","EarningsPerShareBasic","DilutedEarningsLossPerShare","BasicEarningsLossPerShare"],
@@ -713,7 +714,7 @@ function shapeQuarters(j){
     const end = String(d.endDate||"").slice(0,10), start = String(d.startDate||"").slice(0,10);
     if(!end || seen.has(end)) continue; seen.add(end);
     const y = readReport(d.report);
-    out.push({ end, start, months: start ? monthsBetween(start, end) : 3, revenue: y.revenue, net: y.net, pretax: y.pretax, ebit: y.ebit, equity: y.equity, shares: y.shares, epsD: y.epsD });
+    out.push({ end, start, months: start ? monthsBetween(start, end) : 3, revenue: y.revenue, net: y.net, pretax: y.pretax, ebit: y.ebit, equity: y.equity, ltDebt: y.ltDebt, stDebt: y.stDebt, shares: y.shares, epsD: y.epsD });
   }
   return { q: out.sort((a,b) => b.end.localeCompare(a.end)).slice(0, 20) };
 }
@@ -3645,22 +3646,37 @@ function altman(y0, mcapM, prof){
 // (owner: big companies' heavy spending on new capacity would pull it down for years before the profits arrive).
 // After-tax operating profit ÷ money invested (shareholders' equity + debt), invested money averaged over the year.
 // Tax at the year's own rate (tax ÷ profit before tax, 0–35%), 21% when that's missing. Not shown for banks and insurers.
-function roicYears(ys){
+// 7.50: Finnhub's copy of a just-filed report often has no balance sheet (SanDisk, Nike, Marvell): the newest quarterly
+// report within that year that has one stands in for the year end. A company with no operating profit line (Nike) uses
+// profit before tax + interest paid. The history stops at a gap of more than 2½ years (SanDisk 2012 and Marvell 2013
+// were reports of an earlier company or a long gap).
+function roicYears(ys, qs){
   const ic = y => y && isNum(y.equity) ? y.equity + Math.max(0, y.ltDebt || 0) + Math.max(0, y.stDebt || 0) : NaN;
-  return ys.map((y, i) => { const p = ys[i + 1], a = ic(y), b = ic(p), avg = isNum(b) ? (a + b) / 2 : a;
+  const keep = [];
+  for(const y of ys){ const last = keep[keep.length - 1]; if(last && (new Date(last.end) - new Date(y.end)) / (365.25*864e5) > 2.5) break; keep.push(y); }
+  return keep.map((y, i) => {
+    const p = keep[i + 1]; let q = null, yb = y;
+    if(!isNum(y.equity) && qs && qs.length){ // the year-end balance sheet is missing: newest quarter in that year with one
+      q = qs.find(x => isNum(x.equity) && x.end <= y.end && (!p || x.end > p.end));
+      if(q) yb = { equity: q.equity, ltDebt: isNum(q.ltDebt) ? q.ltDebt : p && p.ltDebt, stDebt: isNum(q.stDebt) ? q.stDebt : p && p.stDebt };
+    }
+    const a = ic(yb), b = ic(p), avg = isNum(b) ? (a + b) / 2 : a;
+    const op = isNum(y.ebit) ? y.ebit : isNum(y.pretax) ? y.pretax + Math.max(0, y.intExp || 0) : NaN;
     const tr = isNum(y.tax) && isNum(y.pretax) && y.pretax > 0 ? Math.min(0.35, Math.max(0, y.tax / y.pretax)) : 0.21;
-    return { year: String(y.end || "").slice(0, 4), v: isNum(y.ebit) && isNum(avg) && avg > 0 ? y.ebit * (1 - tr) / avg * 100 : NaN, debtSt: isNum(y.stDebt) }; });
+    return { year: String(y.end || "").slice(0, 4), end: y.end, v: isNum(op) && isNum(avg) && avg > 0 ? op * (1 - tr) / avg * 100 : NaN,
+      debtSt: isNum(yb.stDebt), qEnd: q && q.end, noOp: !isNum(y.ebit) && isNum(op) };
+  });
 }
-function roicItem(ys, item){
+function roicItem(ys, item, qs){
   // newest year with the figures (Finnhub's copy of a just-filed report can lack the balance sheet: MU, NKE)
-  const r = roicYears(ys || []), at = Math.max(0, r.findIndex(x => isNum(x.v))), r0 = r[at] || {}, past = r.slice(at + 1, at + 5).filter(x => isNum(x.v));
+  const r = roicYears(ys || [], qs), at = Math.max(0, r.findIndex(x => isNum(x.v))), r0 = r[at] || {}, past = r.slice(at + 1, at + 5).filter(x => isNum(x.v));
   const pcR = v => v > 100 ? "over 100%" : v < -100 ? "below −100%" : `${v.toFixed(0)}%`; // tiny invested money (negative equity) gives silly percentages
   const lo = 3, hi = 18; // label: Strong ≥ 13.5%, OK ≥ 9%, Weak below (the app's usual 0.7 / 0.4 of the way)
-  const end = (ys[at] && ys[at].end) || "";
+  const end = r0.end || "";
   const why = `<p style="margin:0 0 8px"><b>What it is:</b> after-tax operating profit ÷ the money invested in the business (shareholders' equity + debt, averaged over the year). Unlike return on equity, borrowing can't make it look better.</p>
     <p style="margin:0 0 8px"><b>Label:</b> Strong ≥ 13.5%, OK 9–13.5%, weak below 9%. A typical company's cost of money is 8–10% a year, so below that the business earns less than its money costs.</p>
     <p style="margin:0 0 8px"><b>Not counted in the score:</b> heavy investment in new capacity (data centres, factories) lowers it for a few years before the profits arrive.</p>
-    <p style="margin:0" class="muted">From the company's annual reports (Finnhub); tax at the year's own rate (21% if missing)${at > 0 && isNum(r0.v) ? "; the newest report lacks the figures, so the year before is shown" : ""}${r0.debtSt === false ? "; debt due within a year isn't in this report, so the figure may be a little high" : ""}. Years beyond ±100% (tiny or negative equity) are shown as over / below 100%.</p>`;
+    <p style="margin:0" class="muted">From the company's annual reports (Finnhub); tax at the year's own rate (21% if missing)${at > 0 && isNum(r0.v) ? "; the newest report lacks the figures, so the year before is shown" : ""}${r0.qEnd ? `; that report's balance sheet is missing, so the one from the quarterly report to ${fmtMonth(r0.qEnd)} is used` : ""}${r0.noOp ? "; the company doesn't report an operating profit line, so profit before tax plus interest paid is used" : ""}${r0.debtSt === false ? "; debt due within a year isn't in this report, so the figure may be a little high" : ""}. Years beyond ±100% (tiny or negative equity) are shown as over / below 100%.</p>`;
   const x = item("Return on invested capital (ROIC)", r0.v, v => Math.abs(v) > 100 ? pcR(v) : v.toFixed(1) + "%", lo, hi,
     `Year to ${end ? fmtMonth(end) : "?"}${past.length ? ` · earlier: ${past.map(p => `${p.year} ${pcR(p.v)}`).join(", ")}` : ""} ${infoBtn("roic", "Return on invested capital (ROIC)", why)}`);
   x.info = true; return x;
@@ -3707,7 +3723,7 @@ function healthScore(mm, prof, fin, finQ){
     fc ? item("Pre-tax margin", om.v, pct, 0, 20, "Profit before tax ÷ revenue (used instead of operating margin for financial companies). Full marks ≥ 20% · zero at 0% or below" + om.note)
        : item("Operating margin", om.v, pct, 0, 20, "Full marks ≥ 20% · zero at 0% or below" + om.note),
     item("Return on equity", roe.v, pct, 5, 20, fc ? "Full marks ≥ 20% · zero below 5% (banks: 10–15% is typical)" + roe.note : "Full marks ≥ 20% · zero below 5%" + roe.note),
-    ...(fc ? [] : [roicItem(ysRaw, item)]),
+    ...(fc ? [] : [roicItem(ysRaw, item, finQ && finQ.q)]),
   ]);
   // 2. Balance sheet
   const de = pick(mm, ["totalDebt/totalEquityQuarterly","totalDebt/totalEquityAnnual"]);
