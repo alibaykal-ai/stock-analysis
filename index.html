@@ -82,6 +82,8 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--neutralbg)}
 .verdict{margin:0 0 10px;font-size:15px}
 p.about-n{margin:-6px 2px 14px;font-size:14px} /* 7.35: the page's caveats in one place */ .verdict .badge{margin-right:4px}
 .howto{margin:6px 0 0} .howto ul{margin:6px 0 0;padding-left:18px} .howto li{margin:3px 0}
+.howline{margin:8px 0 0;font-size:14px} #abpop .howto{margin:0} #abpop .howto p{margin:0 0 8px} #abpop .howto p:last-child{margin-bottom:0} #abpop .howto p.muted{color:inherit} /* 7.55 */
+@media (min-width:701px){#abpop{max-height:calc(100vh - 16px);overflow:auto}}
 input.pj-in.pj-ed{border-color:var(--accent);background:var(--infobg);font-weight:600}
 .range{position:relative;height:6px;background:var(--neutralbg);border-radius:3px;min-width:80px}
 .range i{position:absolute;top:-3px;width:12px;height:12px;border-radius:50%;background:var(--accent);transform:translateX(-50%)}
@@ -527,7 +529,7 @@ html.sharing .cmp-name{display:block}
   <a href="#settings" data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>Settings</a>
 </nav>
 <footer>
-  <b id="appver">Version 7.54</b> · 30 Nov 2026 · <a href="#" id="updchk">Check for updates</a><span id="syncstat"></span><span id="rqfoot"></span> ·
+  <b id="appver">Version 7.55</b> · 30 Nov 2026 · <a href="#" id="updchk">Check for updates</a><span id="syncstat"></span><span id="rqfoot"></span> ·
   For information only, not financial advice. Market data from Finnhub, Alpha Vantage and Twelve Data (free plans), usually delayed; economic data from FRED.
   Verdicts compare numbers with the stock's own past and with similar companies, and fair values and analyst forecasts are estimates; they are not buy or sell signals.
 </footer>
@@ -2164,11 +2166,11 @@ function cmpDraw(app, list){
       <thead><tr><th></th>${list.map(D => `<th><a href="${stockHref(D.sym)}"><b>${esc(D.sym)}</b></a>${D.name ? `<div class="small muted cmp-name">${esc(D.name)}</div>` : ""}</th>`).join("")}</tr></thead>
       <tbody>${groups}</tbody></table></div>
     <div class="row" style="margin-top:10px"><button type="button" id="cmp-more">${cmpMore ? "Fewer rows" : `${nMore} more rows`}</button></div>
-    <details class="more"><summary>How to read this</summary><p class="small muted" style="margin-bottom:0">
+    ${howTo(`<p class="small muted" style="margin-bottom:0">
       Each column has the same figures as that stock's own page (tap the ticker to open it), so the details and the reasons behind each verdict are there.
       ★ marks the best of these stocks on a row (hold the pointer on a ★ for the rule): ${CMP_ROWS.filter(r => r.best).map(r => `${esc(r.label)} ${esc(r.rule)}`).join(" · ")}. Rows without a rule have no "best" (a trend or a dividend isn't better or worse on its own).
       Figures that aren't meaningful (a negative P/E, a fair value that needs forecasts) don't get a ★, nor does a low P/E or forward P/E when profits are at a cyclical high (boom-and-bust companies such as MU: the low P/E comes from peak profits that won't last).
-      This page doesn't use Alpha Vantage requests: analysts' forecasts and worked-out ratio history are used only when already saved, so a stock that hasn't had them loaded may show less here than on its own page.</p></details>`;
+      This page doesn't use Alpha Vantage requests: analysts' forecasts and worked-out ratio history are used only when already saved, so a stock that hasn't had them loaded may show less here than on its own page.</p>`)}`;
   $("#cmp-more", out).onclick = () => { cmpMore = !cmpMore; cmpDraw(app, list); };
   if(hdr) out.style.setProperty("--cmp-top", hdr.offsetHeight + "px"); // the ticker row sticks just under the top bar
 }
@@ -2506,13 +2508,13 @@ async function renderValuation(app, sym, met, prof, tok, price){
       <div style="overflow-x:auto"><table class="val-table">
         <thead><tr><th>Ratio</th><th class="num">Now</th><th class="num">Usual range (${state.settings.years}y)</th><th>vs its past</th><th class="num">Peer median</th><th>vs peers</th></tr></thead>
         <tbody>${body}</tbody></table></div>
-      <details class="more"><summary>How to read this</summary><p class="small muted" style="margin-bottom:0">
+      ${howTo(`<p class="small muted" style="margin-bottom:0">
         Lower ratios mean you pay less for each dollar of profit, sales, assets or cash flow.
         "Usual range" is the middle half of the stock's values over the last ${state.settings.years} years; the verdict compares today with the middle value.
         "In line" means within ±${state.settings.band}% (change in <a href="#settings">Settings</a>).
         A stock can deserve a higher ratio if it is growing faster, so treat this as a starting point, not an answer.
         <b>PEG</b> takes growth into account: P/E ÷ yearly growth in %. The main PEG uses the average growth Fair value assumes over 5 years (next year's growth, then slowing: see "Growth used" under Fair value), the usual way to read it; banks and insurers use their past 5-year earnings growth (their cash flow isn't comparable), and stocks without analysts' forecasts use growth from their reports. "PEG at next year's pace" divides by next year's growth alone: what the P/E looks like if this year's pace lasted, the optimistic view for a fast grower (when next year's growth is below the 5-year average, it's the more cautious view). ${PEG_RULE} Neither is counted in the verdict above.
-      </p></details>
+      </p>`)}
       ${rows.some(x => x.hist && x.hist.freq === "calc") ? `<p class="small muted">* Worked out by the app from the company's reports and month-end prices (Alpha Vantage), because the main data source has too little history for this stock.</p>` : ""}
       ${histNote ? `<p class="small muted">${histNote}</p>` : ""}
       ${peerInfo ? `<p class="small muted">Peers (${peerInfo.used.length}): ${peerInfo.used.map(s=>`<a href="${stockHref(s)}">${esc(s)}</a>`).join(", ") || "none found"}${peerInfo.note?` · ${esc(peerInfo.note)}`:""}</p>` : `<p class="small muted"><span class="spin"></span> Loading similar companies…</p>`}`;
@@ -2917,7 +2919,7 @@ function fvAnalysts(inp, price, fx){
   const errs = (av.errs || []).length ? `<p class="small err" style="margin:6px 0 0">Alpha Vantage: ${esc(av.errs[0])}</p>` : "";
   if(!rows.length) return `<p class="small muted" style="margin:0">No analyst forecasts available for this stock.</p>${errs}`;
   return `<table><tbody>${rows.map(([k,v]) => `<tr><td>${k}</td><td class="num">${v}</td></tr>`).join("")}</tbody></table>${errs}
-    <p class="small muted" style="margin-bottom:0">Forecasts change and are often too optimistic near the top of a cycle. The 90-day change shows which way analysts are moving.${av.at ? ` Forecasts from Alpha Vantage, saved ${fmtDay(ymd(new Date(av.at)))}${av.stale ? " (couldn't refresh: daily limit reached; tries again later)" : "; refreshed weekly to save the 25 requests a day"}.` : ""}</p>`;
+    <p class="small muted" style="margin-bottom:0">${av.at ? `From Alpha Vantage, saved ${fmtDay(ymd(new Date(av.at)))}${av.stale ? " (couldn't refresh: daily limit reached; tries again later)" : ""}. ` : ""}${infoBtn("av-fc", "Analysts' forecasts", `<p>Forecasts change and are often too optimistic near the top of a cycle. The 90-day change shows which way analysts are moving.</p><p>From Alpha Vantage, refreshed weekly to save its 25 requests a day.</p>`)}</p>`;
 }
 let fvMoreOpen = false;
 // "Growth used" line (7.16): what the fair value assumes next to what the company is actually doing, so a gap like PLTR's
@@ -2967,8 +2969,7 @@ function renderFairValue(app, sym, met, prof, price, peerP, avP, tok, repP){
         : n === Infinity ? `Today's price needs the high profits to last <b>more than 30 years</b>.`
         : `Today's price assumes the high profits last about <b>${n} years</b> before margins are back to normal.`;
       const vb = n === -Infinity || n <= a.cy - 2 ? `<span class="badge b-cheap">Less than your ${a.cy} years</span>` : n >= a.cy + 2 ? `<span class="badge b-rich">More than your ${a.cy} years</span>` : `<span class="badge b-inline">About your ${a.cy} years</span>`;
-      rev = `<p style="margin:0 0 6px">${vb}</p><p style="margin:0">${revHead} The slider is set to ${a.cy} years.</p>
-        <p class="small muted" style="margin-bottom:0">Same cash-flow model as the fair value above (forecasts, then a fade to its usual margins); only the number of years changes.</p>`;
+      rev = `<p style="margin:0 0 6px">${vb}</p><p style="margin:0">${revHead} The slider is set to ${a.cy} years. ${infoBtn("rev-cy", "Reverse DCF", "Same cash-flow model as the fair value above (forecasts, then a fade to its usual margins); only the number of years changes.")}</p>`;
     } else if(inp.fin) rev = `<p class="muted small">Not used for banks, lenders and insurers: their cash flow isn't free cash (see the discounted cash flow note below).</p>`;
     else if(!isNum(inp.fcf) || inp.fcf <= 0) rev = `<p class="muted small">Reverse DCF needs positive free cash flow, which this company doesn't have right now${inp.fcfRep > 0 ? " once staff share pay is taken off" : ""}.</p>`;
     else {
@@ -2985,8 +2986,7 @@ function renderFairValue(app, sym, met, prof, price, peerP, avP, tok, repP){
         : igp === Infinity ? `Today's price needs free cash flow to <b>grow more than 150% a year</b> for 5 years.`
         : `Today's price assumes free cash flow${isNum(inp.sbcPS) ? " (after staff share pay)" : ""} grows <b>${igp.toFixed(1)}% a year</b> for the next 5 years, then slows to ${a.gt}%.`;
       revHead = head; revPast = expTxt + pastTxt;
-      rev = `<p style="margin:0 0 6px">${vb}</p><p style="margin:0">${head} ${expTxt}${pastTxt}</p>
-        <p class="small muted" style="margin-bottom:0">The badge compares the growth priced in with the app's starting growth of ${ref}% a year. ${inp.startHow ? "That is based on: " + inp.startHow + "." : "There's no growth data, so that is a cautious 5%."}</p>`;
+      rev = `<p style="margin:0 0 6px">${vb}</p><p style="margin:0">${head} ${expTxt}${pastTxt} ${infoBtn("rev-g", "Reverse DCF", `The badge compares the growth priced in with the app's starting growth of ${ref}% a year. ${inp.startHow ? "That is based on: " + inp.startHow + "." : "There's no growth data, so that is a cautious 5%."}`)}</p>`;
     }
     let top;
     const loadingAny = methods.some(m => m.loading);
@@ -3029,15 +3029,14 @@ function renderFairValue(app, sym, met, prof, price, peerP, avP, tok, repP){
       <details class="more" id="fv-more" ${fvMoreOpen ? "open" : ""}><summary>Show the details: analysts' forecasts, what growth the price assumes, each method's value</summary>
       <h3>What analysts expect</h3>${fvAnalysts(inp, price, fx)}
       <h3>${cy ? "How long does the price assume the high profits last?" : "What growth is the price assuming?"} <span class="small muted">(reverse DCF)</span></h3>${rev}
-      <h3>How each method values it</h3>
+      <h3>How each method values it ${infoBtn("fv-how", "How to read Fair value", `<p>Each method is a different way of estimating what one share is worth.
+        The range runs from the lowest to the highest estimate that fits this company, and the middle is the median.</p>
+        <p>"Attractive" means at least ${state.settings.fvBuy}% below the middle; "Expensive" means at least ${state.settings.fvRich}% above it, so "Expensive above" can sit inside the methods' range (change in <a href="#settings">Settings</a>).</p>
+        <p>These are estimates built on assumptions, not facts: a range of possible values, not a price target.</p>`)}</h3>
       <table class="fvm"><tbody>${methods.map(m => `<tr class="${m.counted && isNum(m.v) ? "" : "muted"}">
         <td><b>${m.name}</b>${m.ref ? ' <span class="badge b-tag">reference</span>' : ""}<div class="small muted">${esc(m.note)}</div></td>
         <td class="num"><b>${isNum(m.v) ? fmt(m.v) : m.loading ? '<span class="spin"></span>' : "—"}</b>${isNum(m.v) ? `<div class="small ${cls(m.v/price-1)}">${fmtPct((m.v/price-1)*100,0)} vs price</div>` : ""}</td>
-      </tr>`).join("")}</tbody></table>
-      <p class="small muted" style="margin-bottom:0"><b>How to read this:</b> each method is a different way of estimating what one share is worth.
-        The range runs from the lowest to the highest estimate that fits this company, and the middle is the median.
-        "Attractive" means at least ${state.settings.fvBuy}% below the middle; "Expensive" means at least ${state.settings.fvRich}% above it, so "Expensive above" can sit inside the methods' range (change in <a href="#settings">Settings</a>).
-        These are estimates built on assumptions, not facts: a range of possible values, not a price target.</p></details>`;
+      </tr>`).join("")}</tbody></table></details>`;
     $("#fv-more", el).ontoggle = e => { fvMoreOpen = e.target.open; };
     { const cs = $("#fv-ctlsum", el); if(cs) cs.textContent = a.custom ? `· Your settings: ${sliders.map(([k, l]) => `${k === "r" ? "return" : k === "gt" ? "long-term" : k === "cy" ? "" : "growth"} ${a[k]}${unit(k)}`.trim()).join(", ")} · Change` : "· App's starting values · Change"; }
     $("#fv-def", el).textContent = a.custom ? "Your settings for this stock are saved." : cy ? "Starting point: 5 years until profits are back to normal." : `Starting growth ${inp.startG}%: ${inp.startHow || "no growth data, so a cautious 5%"}.`;
@@ -3394,8 +3393,7 @@ function renderProjection(app, sym, met, prof, price, finP, peerP, avP, tok){
       <details class="pj-years" id="pj-years"${yrs}><summary><b>Show the years</b> <span class="small muted">· change any box: growth, margin, P/E${nEd ? ` · <span class="pj-edn">${nEd} box${nEd === 1 ? "" : "es"} changed by you (highlighted)</span>` : ""}</span></summary>
         ${PJ_CASES.map(([c, l]) => caseTable(c, l, cur)).join("")}
       </details>
-      <details class="more"><summary>How to read this, and where the app's numbers come from</summary>
-        <p class="small">Colours vs your <b>${R()}%</b> required return: <span class="pj-hit">green</span> at or above, <span class="pj-miss">grey</span> below, <span class="pj-loss">red</span> a loss. The P/E assumed in the last year drives most of the answer.${nEd ? " Boxes you changed are highlighted in blue; hold the pointer on one to see the app's value." : ""}</p>
+      ${howTo(`<p class="small">Colours vs your <b>${R()}%</b> required return: <span class="pj-hit">green</span> at or above, <span class="pj-miss">grey</span> below, <span class="pj-loss">red</span> a loss. The P/E assumed in the last year drives most of the answer.${nEd ? " Boxes you changed are highlighted in blue; hold the pointer on one to see the app's value." : ""}</p>
         <p class="small">Starting point: sales ${pjBig(S.sales)}, profit ${pjBig(S.profit)} (margin ${S.m0.toFixed(1)}%), ${pjShares(S.shares)} shares, so earnings of ${pjMoney(S.eps0)} per share: ${esc(S.from)}. Each year below is 12 months after that.</p>
         <ul class="small">
           <li><b>Base sales growth:</b> ${esc(S.gHow)}, with the growth above 2.5% halving every 2 years after that (same rule as Fair value); limited to −20%…+60%.</li>
@@ -3406,8 +3404,7 @@ function renderProjection(app, sym, met, prof, price, finP, peerP, avP, tok){
           <li><b>Bull:</b> growth a third higher (at least 3 points), profit margin 15% higher, P/E from its usual middle to its usual high (never above it: higher growth and a record P/E would count the good news twice).</li>
         </ul>
         <p class="small muted" style="margin-bottom:0">How it works: sales = last year × (1 + growth); profit = sales × margin; EPS = profit ÷ shares; price = EPS × P/E; return a year = (price ÷ today's price) to the power of (1 ÷ years), minus 1.
-          Your values are saved for this stock and shared between your devices through your GitHub file. No extra data requests: everything comes from figures the app already has.</p>
-      </details>`;
+          Your values are saved for this stock and shared between your devices through your GitHub file. No extra data requests: everything comes from figures the app already has.</p>`, "How to read this, and where the app's numbers come from")}`;
     glanceSet();
     { const yd = $("#pj-years", el); if(yd) yd.ontoggle = () => { pjYearsOpen = yd.open; }; }
     el.querySelectorAll(".pj-in").forEach(inp => {
@@ -3433,7 +3430,11 @@ function edgeFade(){ document.querySelectorAll(".side, .jump").forEach(el => { c
 window.addEventListener("resize", edgeFade);
 new MutationObserver(() => { clearTimeout(edgeFade.t); edgeFade.t = setTimeout(edgeFade, 150); }).observe(document.documentElement, { childList: true, subtree: true });
 // 7.29 (UX): explanations behind one fold, the verdict stays visible
-const howTo = (html, label = "How to read this") => `<details class="more"><summary>${label}</summary><div class="small muted howto">${html}</div></details>`;
+// 7.55 (owner, iPhone screenshot of Fair value: "make these informational text collapsed under circled i… i've read these
+// text several times already"): every "How to read this" is an ⓘ line that opens the same pop-up as About these numbers
+// (Mac hover / click, iPhone sheet) instead of a fold that pushes the page down. Keyed by its text, so re-renders reuse it.
+const infoKey = t => { let h = 0; for(let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return "h" + (h >>> 0).toString(36); };
+const howTo = (html, label = "How to read this", title = label) => `<p class="howline">${infoBtn(infoKey(label + html), title, `<div class="howto">${html}</div>`, "ⓘ " + label)}</p>`;
 function glance(id, html, near){ const box = near && near.closest && near.closest(".shadow-stock");
   const el = box ? box.querySelector("#" + id) : document.getElementById(id); if(el){ el.innerHTML = html; el.classList.remove("muted"); }
   if(box && box._onGlance) box._onGlance(id, html); }
@@ -3849,12 +3850,12 @@ function renderHealth(app, mm, price, prof, fin, finQ){
         <p class="small muted">${H.f.score} of ${H.f.of} passed. 7–9 is strong, 4–6 average, 0–3 weak.</p>`
         : `<p class="small muted">${H.fc ? "Designed for ordinary companies, not banks, lenders or insurers, so it's left out." : finState==="loading"?"Loading…":"Needs two years of annual reports, which aren't available for this stock."}</p>`}
       <h3>Altman Z-Score <span class="small muted" style="font-weight:400">· bankruptcy-risk check</span></h3>
-      <p class="small muted">${H.az ? `Z = <b>${H.az.z.toFixed(2)}</b>: ${H.az.zone==="safe"?"safe zone (above 3)":H.az.zone==="grey"?"grey zone (1.8–3)":"distress zone (below 1.8)"}. Combines working capital, retained earnings, operating profit, market value vs debts, and sales, each compared with total assets.`
+      <p class="small muted">${H.az ? `Z = <b>${H.az.z.toFixed(2)}</b>: ${H.az.zone==="safe"?"safe zone (above 3)":H.az.zone==="grey"?"grey zone (1.8–3)":"distress zone (below 1.8)"}. ${infoBtn("altman", "Altman Z-Score", "Combines working capital, retained earnings, operating profit, market value vs debts, and sales, each compared with total assets. Above 3 = safe zone, 1.8–3 = grey zone, below 1.8 = distress zone.")}`
         : H.fc ? "Not used for banks, lenders, insurers and other financial companies." : finState==="loading" ? "Loading…" : "Not enough data in the annual reports."}</p>
-      <p class="small muted" style="margin-bottom:0"><b>How the score works:</b> each measure gets 0 to full marks between a weak and a strong level (shown under its name).
-        Each of the 5 areas is worth 20 points; areas without data are left out and the rest scaled up to 100.
-        70+ is strong, 40–69 average, below 40 weak. These are general rules of thumb; what's normal differs by industry.
-        ${H.year ? `Latest annual report: year ending ${esc(H.year)}.` : ""}</p>
+      ${H.year ? `<p class="small muted" style="margin-bottom:0">Latest annual report: year ending ${esc(H.year)}.</p>` : ""}
+      ${howTo(`<p>Each measure gets 0 to full marks between a weak and a strong level (shown under its name).
+        Each of the 5 areas is worth 20 points; areas without data are left out and the rest scaled up to 100.</p>
+        <p>70+ is strong, 40–69 average, below 40 weak. These are general rules of thumb; what's normal differs by industry.</p>`, "How the score works")}
     </details>`;
 }
 
@@ -3914,9 +3915,7 @@ async function renderInsiders(app, sym, tok){
     ${siLast ? `<p class="small" style="margin:0">${fmt(siLast.shortInterest, 0)} shares sold short on ${fmtDay(siLast.settlementDate)}.</p>` : `<p class="small muted" style="margin:0">${paid(si) ? "Not included in Finnhub's free plan." : si.ok ? "No data." : esc(si.e.message)} Free alternatives (short interest is updated twice a month): ${siLinks}.</p>`}
     <h3>Biggest institutional owners</h3>
     ${ownData.length ? `<table style="max-width:620px"><tbody>${ownData.map(o => `<tr><td>${esc(o.name)}</td><td class="num">${fmt(o.share, 0)} shares</td></tr>`).join("")}</tbody></table>` : `<p class="small muted" style="margin:0">${paid(own) ? "Not included in Finnhub's free plan." : own.ok ? "No data." : esc(own.e.message)}</p>`}`}
-    <details class="more"><summary>How to read this</summary>
-      <p class="small muted">From the forms company insiders (directors, executives, owners of 10%+) must file within two business days of trading (SEC Form 4), via Finnhub. Only <b>open-market</b> purchases and sales count as decisions; grants, option exercises and tax withholding are routine. Insiders buying with their own money is one of the more meaningful signals: they usually buy only when they think the shares are cheap. Selling is common and usually routine (executives are paid in shares and sell to diversify or pay tax, often on pre-set plans), but several insiders selling at once is worth a look. <b>Label</b> (suggested): open-market purchases in 6 months at least as large (in $) as the sales = Insiders buying (green); purchases at least a quarter of the sales = Mixed (blue); otherwise 3+ insiders selling in 3 months = Heavy insider selling (amber), else Some selling / Quiet (grey). Insider sentiment (MSPR) is Finnhub's monthly measure of net buying vs selling. Short interest = shares borrowed and sold by investors betting the price falls; high short interest means many expect a fall (and can fuel sharp rises if they buy back). Context, not a buy or sell signal.</p>
-    </details>`;
+    ${howTo(`<p class="small muted">From the forms company insiders (directors, executives, owners of 10%+) must file within two business days of trading (SEC Form 4), via Finnhub. Only <b>open-market</b> purchases and sales count as decisions; grants, option exercises and tax withholding are routine. Insiders buying with their own money is one of the more meaningful signals: they usually buy only when they think the shares are cheap. Selling is common and usually routine (executives are paid in shares and sell to diversify or pay tax, often on pre-set plans), but several insiders selling at once is worth a look. <b>Label</b> (suggested): open-market purchases in 6 months at least as large (in $) as the sales = Insiders buying (green); purchases at least a quarter of the sales = Mixed (blue); otherwise 3+ insiders selling in 3 months = Heavy insider selling (amber), else Some selling / Quiet (grey). Insider sentiment (MSPR) is Finnhub's monthly measure of net buying vs selling. Short interest = shares borrowed and sold by investors betting the price falls; high short interest means many expect a fall (and can fuel sharp rises if they buy back). Context, not a buy or sell signal.</p>`)}`;
   glance("g-ins", `<span class="badge ${bd[0]}">${bd[1]}</span>`);
 }
 /* ================= AI summary (stock page, Claude API) ================= */
@@ -4092,7 +4091,7 @@ function renderOutside(app, sym){
     const r = o.r, vals = r.fair.map(f => f.v), med = vals.length ? median(vals) : NaN;
     const rows = r.fair.map(f => `<li><b>${fmt(f.v)}</b> ${link(f.url, f.src)} fair value estimate <span class="muted">· ${dt(f.date)}${ovTidy(f.note, 110) ? " · " + esc(ovTidy(f.note, 110)) : ""}</span></li>`).join("");
     const tg = r.target ? `<li><b>${fmt(r.target.avg)}</b> ${link(r.target.url, r.target.src)} analysts' average 12-month target${isNum(r.target.lo) && isNum(r.target.hi) ? ` (range ${fmt(r.target.lo)}–${fmt(r.target.hi)}` + (isNum(r.target.n) ? `, ${r.target.n} analysts)` : ")") : ""} <span class="muted">· ${dt(r.target.date)}${ovTidy(r.target.note, 110) ? " · " + esc(ovTidy(r.target.note, 110)) : ""}</span>
-      <div class="small muted">A price target is a 12-month price prediction, usually above fair value estimates; it isn't a fair value.</div></li>` : "";
+</li>` : "";
     let cmp = "";
     if(F && isNum(med) && isNum(F.mid) && !F.future){
       const gap = (F.mid / med - 1) * 100, far = Math.abs(gap) >= 35;
@@ -4107,16 +4106,22 @@ function renderOutside(app, sym){
     body = `${rows || tg ? `<ul class="ov-list">${rows}${tg}</ul>` : ""}${cmp}
       ${ovTidy(r.remarks, 200) ? `<p class="small muted" style="margin:6px 0 0;overflow-wrap:anywhere">Claude's note: ${esc(ovTidy(r.remarks, 200))}</p>` : ""}
       ${r.dropped.length ? `<p class="small muted" style="margin:6px 0 0">Left out: ${r.dropped.map(esc).join("; ")}.</p>` : ""}
-      <p class="small muted" style="margin:6px 0 0">Looked up ${ovAge(o.t)} by ${esc(o.by || "Claude Haiku 5.5")}${o.cost ? `, cost ${/^under/.test(o.cost) ? "" : "about "}${o.cost}` : ""}. Figures come from the linked pages; open them to check. AI can misread a page.</p>`;
+      <p class="small muted" style="margin:6px 0 0">Looked up ${ovAge(o.t)} by ${esc(o.by || "Claude Haiku 5.5")}${o.cost ? `, cost ${/^under/.test(o.cost) ? "" : "about "}${o.cost}` : ""}. Open the links to check the figures.</p>`;
   }
-  const what = `<p class="small muted" style="margin:0 0 6px">A second opinion on our range: Claude (Haiku, the cheapest model) searches reputable finance sites (Morningstar, StockAnalysis, MarketBeat, Yahoo Finance and others it can reach) for <b>published fair value estimates</b> of this stock and the <b>analysts' average price target</b>. The app keeps only figures from pages Claude actually found, links each one, and compares them with our range. About 1–4p a check from your Anthropic account; kept 30 days on both your devices.</p>`;
+  // 7.55: the explanation moved behind an ⓘ by the heading (owner: "i've read these text several times already"); the cost
+  // stays next to the button, so a paid check is never a surprise
+  const what = `<p>A second opinion on our range: Claude (Haiku, the cheapest model) searches reputable finance sites (Morningstar, StockAnalysis, MarketBeat, Yahoo Finance and others it can reach) for <b>published fair value estimates</b> of this stock and the <b>analysts' average price target</b>.</p>
+    <p>The app keeps only figures from pages Claude actually found, links each one, and compares them with our range. AI can misread a page, so open the links to check anything important.</p>
+    <p>A price target is a 12-month price prediction, usually above fair value estimates; it isn't a fair value.</p>
+    <p>About 1–4p a check from your Anthropic account; kept 30 days on both your devices.</p>`;
+  const head = `<h3>Outside views ${infoBtn("ov-what", "Outside views", what)}</h3>`;
   const btn = `<div class="row" style="margin-top:8px"><button data-ov class="${o ? "" : "primary"}">${o ? "Check again" : "Check outside views"}</button>
-    <span id="ov-msg" class="small muted">${o ? "" : "Usually 20–60 seconds."}</span></div>`;
+    <span id="ov-msg" class="small muted">${o ? "" : "Usually 20–60 seconds · about 1–4p"}</span></div>`;
   if(o){ const r = o.r, sum = [...r.fair.map(f => `${f.src} ${fmt(f.v)}`), ...(r.target ? [`analysts' target ${fmt(r.target.avg)}`] : [])].join(" · ");
-    el.innerHTML = `<div class="ov"><h3>Outside views</h3>${cmpOnly(body)}
-      <details class="more" id="ov-more"${ovOpen ? " open" : ""}><summary>${sum ? esc(sum) : "No figures found"} · checked ${ovAge(o.t)}</summary>${listOnly(body)}${btn}${howTo(what, "What is this?")}</details></div>`;
+    el.innerHTML = `<div class="ov">${head}${cmpOnly(body)}
+      <details class="more" id="ov-more"${ovOpen ? " open" : ""}><summary>${sum ? esc(sum) : "No figures found"} · checked ${ovAge(o.t)}</summary>${listOnly(body)}${btn}</details></div>`;
     $("#ov-more", el).ontoggle = e => { ovOpen = e.target.open; };
-  } else el.innerHTML = `<div class="ov"><h3>Outside views</h3>${what}${btn}</div>`;
+  } else el.innerHTML = `<div class="ov">${head}${btn}</div>`;
   $("[data-ov]", el).onclick = () => ovLookup(app, sym);
 }
 async function ovLookup(app, sym){
@@ -4682,12 +4687,10 @@ function renderFed(app, j){
     <p style="margin:10px 0 4px"><b>What bond markets expect:</b> ${f.mktText || "—"}</p>
     ${f.proj ? `<p style="margin:4px 0"><b>What Fed officials expect</b> (their median projection${f.projDate ? `, ${fmtMonth(f.projDate)}` : ""}): ${f.proj.map(p => `${p.v.toFixed(1)}% at the end of ${p.y}`).join(", ")}${isNum(f.projLong) ? `; ${f.projLong.toFixed(1)}% in the long run` : ""}. ${f.off === "up" ? "That's above today's rate: officials expect to raise rates." : f.off === "down" ? "That's below today's rate: officials expect to cut." : "That's close to today's rate: officials expect to hold."}</p>` : ""}
     ` : ""}
-    <details class="more"><summary>How to read this</summary>
-      <p class="small muted">Inflation = prices compared with 12 months earlier. Green = at or below 2.5%, amber = 2.5–3.5%, red = above 3.5%. "Rising/falling" = up or down at least 0.2 points over 3 months.
+    ${howTo(`<p class="small muted">Inflation = prices compared with 12 months earlier. Green = at or below 2.5%, amber = 2.5–3.5%, red = above 3.5%. "Rising/falling" = up or down at least 0.2 points over 3 months.
       <b>Bond markets:</b> the 2-year Treasury yield roughly equals the average Fed rate investors expect over the next 2 years, so a yield well above the Fed's rate means they expect hikes (each 0.25 points ≈ one quarter-point move). It's a rough guide: the professional version (CME FedWatch, from futures prices) isn't available free.
       <b>Fed officials:</b> four times a year the Fed publishes where its officials expect rates to be at each year-end (the "dot plot"); compared here with today's rate for next year-end.
-      Release timings are typical, not exact dates. Data: FRED (St. Louis Fed), saved by the app's daily update ${fmtDay(String(j.updated).slice(0,10))}.</p>
-    </details>
+      Release timings are typical, not exact dates. Data: FRED (St. Louis Fed), saved by the app's daily update ${fmtDay(String(j.updated).slice(0,10))}.</p>`)}
     ${stale ? `<p class="small err" style="margin:8px 0 0">The economic data is more than 3 days old: the daily update may have stopped. Tell Claude.</p>` : ""}`;
 }
 /* ================= Macro tab: economy indicators (FRED) ================= */
@@ -4782,10 +4785,8 @@ function renderEcon(app, j){
       <p style="margin:0;flex:1;min-width:260px;max-width:760px"><b>${t} tailwind${t === 1 ? "" : "s"}, ${cnt("neutral")} neutral, ${h} headwind${h === 1 ? "" : "s"}.</b>
       ${h ? `Headwinds: ${names("head").join(", ")}.` : ""} ${t ? `Tailwinds: ${names("tail").join(", ")}.` : ""}</p></div>
     ${group("rates", "Rates &amp; credit")}${group("jobs", "Jobs &amp; growth")}${group("mkt", "Markets")}
-    <details class="more"><summary>How to read this</summary>
-      <p class="small muted"><b>Tailwind</b> (green) = usually helps stocks, <b>Headwind</b> (red) = usually weighs on them, <b>Neutral</b> (blue) = in between or mixed. Rules: 10-year yield headwind at 4.75%+ or up 0.4+ points in 3 months, tailwind at 3.5% or below or down 0.4+. Yield curve: below 0 headwind, under 0.5 or recently inverted neutral. Credit spreads: above 5.5 or up 1+ point in 3 months headwind; up 0.5+ or above 4 neutral. Unemployment: Sahm rule (3-month average 0.5+ above its 12-month low) headwind; up 0.3+ neutral. Jobs: 150k+/month tailwind, 50–150k neutral, below 50k headwind. Wage growth (12 months): 2.5–3.5% tailwind, 3.5–4.5% or below 2.5% neutral, above 4.5% headwind. Job openings: down 20%+ in a year headwind, down 10–20% neutral. GDP: 2%+ tailwind, 0–2% neutral, below 0 headwind. VIX: below 20 tailwind, 20–30 neutral, above 30 headwind. Dollar: ±3% in 3 months. Oil: $100+ or up 20%+ in 3 months headwind, down 20%+ tailwind.
-      Small lines show the last 2 years (jobs: monthly jobs added; dotted line = zero). Economic data describes the backdrop, not when to buy or sell: markets often move before the economy does. Data: FRED (St. Louis Fed).</p>
-    </details>`;
+    ${howTo(`<p class="small muted"><b>Tailwind</b> (green) = usually helps stocks, <b>Headwind</b> (red) = usually weighs on them, <b>Neutral</b> (blue) = in between or mixed. Rules: 10-year yield headwind at 4.75%+ or up 0.4+ points in 3 months, tailwind at 3.5% or below or down 0.4+. Yield curve: below 0 headwind, under 0.5 or recently inverted neutral. Credit spreads: above 5.5 or up 1+ point in 3 months headwind; up 0.5+ or above 4 neutral. Unemployment: Sahm rule (3-month average 0.5+ above its 12-month low) headwind; up 0.3+ neutral. Jobs: 150k+/month tailwind, 50–150k neutral, below 50k headwind. Wage growth (12 months): 2.5–3.5% tailwind, 3.5–4.5% or below 2.5% neutral, above 4.5% headwind. Job openings: down 20%+ in a year headwind, down 10–20% neutral. GDP: 2%+ tailwind, 0–2% neutral, below 0 headwind. VIX: below 20 tailwind, 20–30 neutral, above 30 headwind. Dollar: ±3% in 3 months. Oil: $100+ or up 20%+ in 3 months headwind, down 20%+ tailwind.
+      Small lines show the last 2 years (jobs: monthly jobs added; dotted line = zero). Economic data describes the backdrop, not when to buy or sell: markets often move before the economy does. Data: FRED (St. Louis Fed).</p>`)}`;
 }
 /* ================= Macro tab: overall verdict + Macro → your stocks ================= */
 function rotationKind(rows){
@@ -4862,7 +4863,7 @@ function renderTop(app, data, mine, fredJ){
     const perf = isNum(rel) ? `${rel >= 2 ? "Leading" : rel <= -2 ? "Lagging" : "In line with"} the S&amp;P 500 ${rel >= 2 || rel <= -2 ? `by ${Math.abs(rel).toFixed(1)} points ` : ""}over 3 months${r.above === true ? ", above its 200-day average" : r.above === false ? ", below its 200-day average" : ""}.` : "";
     const tick = [...x.t.mine.map(s => `<b>${esc(s)}</b>`), ...x.t.watch.map(s => `<span class="muted">${esc(s)}</span>`)].join(", ");
     return `<div class="flag"><div style="min-width:74px">${isNum(rel) || spy ? relBadge(rel) : '<span class="spin"></span>'}</div><div><b>${esc(x.name)}</b> (${tick})${perf ? `: ${perf}` : ""}</div></div>`;
-  }).join("")).join("") + `<p class="small muted" style="margin:8px 0 0">Holdings in bold, watchlist in grey; ETFs and funds left out. Sector notes describe how these sectors usually react, not a forecast for any one company.</p>`;
+  }).join("")).join("") + howTo("Holdings in bold, watchlist in grey; ETFs and funds left out. Sector notes describe how these sectors usually react, not a forecast for any one company.");
 }
 // Macro sections (7.12): one at a time, from a menu like My Stocks' (left on the Mac, a swipeable row on the iPhone).
 // Every section still loads in the background; the menu shows each one's headline badge.
@@ -4967,12 +4968,10 @@ async function viewMacro(app, tok){
               <td data-l="Your stocks">${tags(r.etf)}</td></tr>`).join("")}
           <tr class="st-tot"><td class="muted">S&amp;P 500 <small>SPY</small></td><td></td><td class="num muted" data-l="1 month">${fmtPct(retN(spy,21),1)}</td><td class="num muted" data-l="3 months">${fmtPct(retN(spy,63),1)}</td><td class="num muted" data-l="6 months">${fmtPct(retN(spy,126),1)}</td><td class="hide-sm"></td><td></td><td></td></tr>
         </tbody></table></div>
-        <details class="more"><summary>How to read this</summary>
-          <p class="small muted">Each sector is measured with its sector fund (e.g. XLK for technology), sorted by how much it beat or trailed the S&amp;P 500 over 3 months. <b>Leading</b> = 2+ points ahead of the index, <b>Lagging</b> = 2+ points behind (green / red), otherwise In line. The small line shows the sector divided by the S&amp;P 500 over 6 months: rising = beating the market; the dotted line is where it started.
+        ${howTo(`<p class="small muted">Each sector is measured with its sector fund (e.g. XLK for technology), sorted by how much it beat or trailed the S&amp;P 500 over 3 months. <b>Leading</b> = 2+ points ahead of the index, <b>Lagging</b> = 2+ points behind (green / red), otherwise In line. The small line shows the sector divided by the S&amp;P 500 over 6 months: rising = beating the market; the dotted line is where it started.
           <b>Rotation</b> compares defensive sectors (staples, utilities, health care, real estate: people buy these whatever the economy does) with economy-sensitive ones (tech, communication, consumer discretionary, financials, industrials, materials, energy): a gap of 3+ points on average over 3 months counts as a rotation.
           <b>Broad or narrow</b> (or, in a falling market, whether the fall is led by the giants or spread widely) compares the equal-weighted S&amp;P 500 (RSP fund, every company counts the same) with the normal index, where the biggest companies dominate.
-          <b>Your stocks</b>: holdings in bold, watchlist in grey, matched by Finnhub's industry; ETFs and funds are left out. Sector moves are context, not buy or sell signals.</p>
-        </details>`;
+          <b>Your stocks</b>: holdings in bold, watchlist in grey, matched by Finnhub's industry; ETFs and funds are left out. Sector moves are context, not buy or sell signals.</p>`)}`;
     } else if(!spy){ note.innerHTML = `<span class="spin"></span> Waiting for the S&P 500…`; }
   };
   if(cached < syms.length) note.innerHTML = `<span class="spin"></span> Loading ${syms.length - cached} funds from Twelve Data…`;
@@ -5124,10 +5123,8 @@ async function renderRisk(app, tok){
       </div>
       <p class="small muted" style="margin:8px 0 0">Based on ${mv.n} of ${mv.of} stocks (${mv.cover.toFixed(0)}% of the money in single stocks), daily prices over the last ${mv.days} trading days, weighted by today's values. Funds and ETFs left out.</p>`}
     ${bad.length ? `<p class="small muted" style="margin:8px 0 0">Not included: ${bad.map(r => `${esc(r.h.symbol)} (${esc(r.err)})`).join(", ")}. Add share counts or prices in Settings.</p>` : ""}
-    <details class="more"><summary>How to read this</summary>
-      <p class="small muted">Values are price × shares, in pounds; US stocks converted at today's exchange rate (Twelve Data's daily GBP/USD; FRED's if that's unavailable); fund prices typed in Settings are taken as pounds. <b>Concentration</b> (suggested limits): one stock above ${RISK.stockAmber}% = amber, above ${RISK.stockRed}% = red; one sector above ${RISK.sectorAmber}% = amber, above ${RISK.sectorRed}% = red. Funds and ETFs are already spread over many companies, so they don't count as a single-stock or sector risk. Sector badges (Leading/Lagging vs the S&amp;P 500 over 3 months) come from the Macro tab when it has been opened in the last 12 hours.
-      <b>Volatility</b> = how much the daily value of your stocks swings, scaled to a year. <b>Beta</b> = how much your stocks have moved for each 1% move in the S&amp;P 500. <b>Correlation</b> = average across every pair of your stocks. These describe the past year, not a forecast, and they are not reasons to buy or sell.</p>
-    </details>`;
+    ${howTo(`<p class="small muted">Values are price × shares, in pounds; US stocks converted at today's exchange rate (Twelve Data's daily GBP/USD; FRED's if that's unavailable); fund prices typed in Settings are taken as pounds. <b>Concentration</b> (suggested limits): one stock above ${RISK.stockAmber}% = amber, above ${RISK.stockRed}% = red; one sector above ${RISK.sectorAmber}% = amber, above ${RISK.sectorRed}% = red. Funds and ETFs are already spread over many companies, so they don't count as a single-stock or sector risk. Sector badges (Leading/Lagging vs the S&amp;P 500 over 3 months) come from the Macro tab when it has been opened in the last 12 hours.
+      <b>Volatility</b> = how much the daily value of your stocks swings, scaled to a year. <b>Beta</b> = how much your stocks have moved for each 1% move in the S&amp;P 500. <b>Correlation</b> = average across every pair of your stocks. These describe the past year, not a forecast, and they are not reasons to buy or sell.</p>`)}`;
 }
 /* ================= Performance vs the market (My Stocks) ================= */
 // Today's holdings (today's share counts) held over each period, vs the S&P 500 (SPY) and Nasdaq-100 (QQQ).
@@ -5385,10 +5382,8 @@ function tradesHtml(R){
     ${list.length > 12 ? `<details class="more" style="margin-top:4px"><summary>Show all ${list.length}</summary><div style="overflow-x:auto"><table class="stack"><tbody>${list.slice(12).map(row).join("")}</tbody></table></div></details>` : ""}
     ${R.skipped.length ? `<p class="small muted" style="margin:8px 0 0">Left out: ${R.skipped.join(", ")}.</p>` : ""}
     ${R.fxShort ? `<p class="small muted" style="margin:8px 0 0">Exchange rates before ${fmtDay(R.fxFirst)} aren't downloaded yet, so the earliest rate available was used for older orders. This fixes itself after the next daily data update.</p>` : ""}
-    <details class="more"><summary>How to read this</summary>
-      <p class="small muted">Uses ${R.n ? `the ${R.n} completed orders with dates from the bank file you imported on ${fmtDay(R.saved)}` : "no bank file yet"}${R.typed ? ` and the ${R.typed} purchases/sales you typed in (dollar prices converted to pounds at that day's exchange rate; rows tagged with their account)` : ""} (kept in this browser only). <b>Put in</b> = cost of all buys, <b>Taken out</b> = proceeds of all sells, <b>Worth now</b> = today's shares × today's price (your share counts in My Stocks, so dividends reinvested by your bank count). <b>Your gain</b> = worth now + taken out − put in; the % is of the money put in. <b>On shares still held</b> = today's value ÷ the average cost of the shares you still have, the way banking apps usually show it, so you can check it against Barclays. <b>Same money in the S&amp;P 500</b>: every buy puts the same pounds into the SPY fund that day; every sell sells the same share of that index money (sell half your shares and half the index money is sold), converted at that day's exchange rate (FRED). The gain = what the index money sold for + what's left today − money put in. <b>Difference</b> = your gain − the index's gain. ${annual ? "<b>A year</b> figures are money-weighted: they allow for when the money went in and came out." : "Yearly rates are shown once your first order is more than a year old."}
-      <b>Badge</b> (suggested): ${PERF_GAP}+ ${unit} ahead of the S&amp;P 500 = Ahead; within ${PERF_GAP} = In line; up to 10 behind = Behind; more than 10 behind = Well behind. Index prices exclude dividends (about 1% a year for the S&amp;P 500), so treat a gap under 1–2 points a year as a tie. Orders your bank file doesn't include (e.g. older ones, transfers in) aren't counted; new bank orders after ${R.saved ? fmtDay(R.saved) : "your import"} need a fresh import (or type them in under My Stocks). Past results, not a forecast.</p>
-    </details>`;
+    ${howTo(`<p class="small muted">Uses ${R.n ? `the ${R.n} completed orders with dates from the bank file you imported on ${fmtDay(R.saved)}` : "no bank file yet"}${R.typed ? ` and the ${R.typed} purchases/sales you typed in (dollar prices converted to pounds at that day's exchange rate; rows tagged with their account)` : ""} (kept in this browser only). <b>Put in</b> = cost of all buys, <b>Taken out</b> = proceeds of all sells, <b>Worth now</b> = today's shares × today's price (your share counts in My Stocks, so dividends reinvested by your bank count). <b>Your gain</b> = worth now + taken out − put in; the % is of the money put in. <b>On shares still held</b> = today's value ÷ the average cost of the shares you still have, the way banking apps usually show it, so you can check it against Barclays. <b>Same money in the S&amp;P 500</b>: every buy puts the same pounds into the SPY fund that day; every sell sells the same share of that index money (sell half your shares and half the index money is sold), converted at that day's exchange rate (FRED). The gain = what the index money sold for + what's left today − money put in. <b>Difference</b> = your gain − the index's gain. ${annual ? "<b>A year</b> figures are money-weighted: they allow for when the money went in and came out." : "Yearly rates are shown once your first order is more than a year old."}
+      <b>Badge</b> (suggested): ${PERF_GAP}+ ${unit} ahead of the S&amp;P 500 = Ahead; within ${PERF_GAP} = In line; up to 10 behind = Behind; more than 10 behind = Well behind. Index prices exclude dividends (about 1% a year for the S&amp;P 500), so treat a gap under 1–2 points a year as a tie. Orders your bank file doesn't include (e.g. older ones, transfers in) aren't counted; new bank orders after ${R.saved ? fmtDay(R.saved) : "your import"} need a fresh import (or type them in under My Stocks). Past results, not a forecast.</p>`)}`;
 }
 let perfAllOpen = false;
 function renderPeriods(el, actual, R, spy){
@@ -5397,9 +5392,7 @@ function renderPeriods(el, actual, R, spy){
   const pc = v => isNum(v) ? `<span class="${cls(v)}">${fmtPct(v, 1)}</span>` : "—";
   el.classList.remove("muted", "small");
   el.innerHTML = actual + periodsHtml(per) + `
-    <details class="more"><summary>How to read this</summary>
-      <p class="small muted">Your real results in each period, from your bank orders and typed purchases. <b>Worth at the start</b> = the shares you held on that day × that day's closing price × that day's exchange rate (FRED). <b>Your gain</b> = worth now + what you sold in the period − worth at the start − what you bought in the period, so a stock bought last week only counts from last week, at the price you paid. Shares held on a date = today's shares in My Stocks minus the shares bought since (plus those sold since). <b>%</b> = the gain ÷ the money at work: the value at the start plus each purchase (minus each sale) weighted by how long it was invested in the period (the "modified Dietz" method banks use). <b>Same money in the S&amp;P 500</b>: the value at the start goes into the SPY fund, every purchase adds the same pounds on the same day, every sale takes out the same share of the index money. <b>Helped / hurt most</b> = each investment's gain in pounds in the period, and as a % of the money in it (its value at the start plus what you bought). Price changes and currency moves count; dividends don't (they'd add about 1% a year to the S&amp;P 500). Funds with no price history on the free plan are left out. Periods end at the last close (${fmtDay(per[0].end)}), with today's prices for "worth now". <b>Badge</b>: this year's return vs the S&amp;P 500's, ${PERF_GAP}+ points ahead = Ahead, within ${PERF_GAP} = In line, up to 10 behind = Behind, more = Well behind. Past results, not a forecast.</p>
-    </details>`;
+    ${howTo(`<p class="small muted">Your real results in each period, from your bank orders and typed purchases. <b>Worth at the start</b> = the shares you held on that day × that day's closing price × that day's exchange rate (FRED). <b>Your gain</b> = worth now + what you sold in the period − worth at the start − what you bought in the period, so a stock bought last week only counts from last week, at the price you paid. Shares held on a date = today's shares in My Stocks minus the shares bought since (plus those sold since). <b>%</b> = the gain ÷ the money at work: the value at the start plus each purchase (minus each sale) weighted by how long it was invested in the period (the "modified Dietz" method banks use). <b>Same money in the S&amp;P 500</b>: the value at the start goes into the SPY fund, every purchase adds the same pounds on the same day, every sale takes out the same share of the index money. <b>Helped / hurt most</b> = each investment's gain in pounds in the period, and as a % of the money in it (its value at the start plus what you bought). Price changes and currency moves count; dividends don't (they'd add about 1% a year to the S&amp;P 500). Funds with no price history on the free plan are left out. Periods end at the last close (${fmtDay(per[0].end)}), with today's prices for "worth now". <b>Badge</b>: this year's return vs the S&amp;P 500's, ${PERF_GAP}+ points ahead = Ahead, within ${PERF_GAP} = In line, up to 10 behind = Behind, more = Well behind. Past results, not a forecast.</p>`)}`;
   const draw = () => {
     const p = per.find(x => x.k === perfPeriod), L = periodLine(p, spy, R.rateFor);
     const helped = p.rows.filter(x => x.gain > 0.5).sort((a, b) => b.gain - a.gain).slice(0, 3);
@@ -5494,10 +5487,8 @@ async function renderPerf(app, tok){
       ${qqq ? `<tr><td class="muted">vs Nasdaq-100</td>${all.map(p => `<td class="num">${pp(p.port - p.qqq)}</td>`).join("")}</tr>` : ""}
     </tbody></table></div>
     <div id="perf-detail"></div>
-    <details class="more"><summary>How to read this</summary>
-      <p class="small muted">Imagine you had held exactly today's share counts for the whole period: this is how that would have done, compared with putting the same money in the S&amp;P 500 (SPY fund) or the Nasdaq-100 (QQQ fund). Each holding counts in proportion to its value, as in the risk card. Price changes only: dividends are left out for your stocks and the indexes alike (they would add roughly 1% a year to the S&amp;P 500). Measured in each stock's own currency, so moves in the pound vs the dollar aren't counted (they affect your US stocks and the US indexes the same way).
-      <b>Label</b> (grey, because this is context rather than a verdict on your choices), over the longest period shown: ${PERF_GAP}+ points ahead of the S&amp;P 500 = Ahead; within ${PERF_GAP} points = In line; 2–10 points behind = Behind; more than 10 behind = Well behind. <b>Helped / hurt most</b> = how many percentage points each holding added to or took from your result. Holdings without saved price history for the whole period are left out (London-listed funds have none on the free plan). Uses prices saved by "Run full check" (kept 12 hours); no extra requests except the S&amp;P 500 and Nasdaq-100 if the Macro tab hasn't loaded them. Past results, not a forecast.</p>
-    </details>`;
+    ${howTo(`<p class="small muted">Imagine you had held exactly today's share counts for the whole period: this is how that would have done, compared with putting the same money in the S&amp;P 500 (SPY fund) or the Nasdaq-100 (QQQ fund). Each holding counts in proportion to its value, as in the risk card. Price changes only: dividends are left out for your stocks and the indexes alike (they would add roughly 1% a year to the S&amp;P 500). Measured in each stock's own currency, so moves in the pound vs the dollar aren't counted (they affect your US stocks and the US indexes the same way).
+      <b>Label</b> (grey, because this is context rather than a verdict on your choices), over the longest period shown: ${PERF_GAP}+ points ahead of the S&amp;P 500 = Ahead; within ${PERF_GAP} points = In line; 2–10 points behind = Behind; more than 10 behind = Well behind. <b>Helped / hurt most</b> = how many percentage points each holding added to or took from your result. Holdings without saved price history for the whole period are left out (London-listed funds have none on the free plan). Uses prices saved by "Run full check" (kept 12 hours); no extra requests except the S&amp;P 500 and Nasdaq-100 if the Macro tab hasn't loaded them. Past results, not a forecast.</p>`)}`;
   draw();
 }
 /* ================= Alerts (My Stocks) ================= */
@@ -5598,9 +5589,7 @@ function renderAlerts(app){
           <td>${r.hit ? `<span class="badge b-cheap">Reached</span> <span class="small muted">${hhmm(r.hit.at)} at ${fmt(r.hit.price)}</span> <button class="link" data-rearm="${esc(r.id)}">Switch on again</button>` : `<span class="badge b-inline">Waiting</span>`}</td>
           <td><button class="link" data-delrule="${esc(r.id)}" title="Delete">×</button></td></tr>`; }).join("")}
     </tbody></table></div>` : `<p class="small muted">No price alerts yet. Example: NVDA falls to or below 120 (note: "buy more").</p>`}
-    <details class="more"><summary>How alerts work</summary>
-      <p class="small muted">Alerts show in the app only (no emails or phone notifications yet). They're checked every time My Stocks opens, using the latest price from Finnhub and the same flag rules as the overview's Flags column: red = concern, amber = worth watching. A flag alert fires when a flag <b>appears</b> that the stock didn't have at the last check (e.g. "Below 200-day avg", "RSI 28: oversold", "Earnings in 5 days"); a flag that goes away and comes back alerts again. Technical flags (RSI, 200-day average, volume) use daily price history, refreshed in the background when My Stocks opens (kept 12 hours, so about 2 Twelve Data requests per stock per day out of 800). Price alerts fire once when the price reaches your level; use "Switch on again" to reuse one. Alerts are saved to GitHub with your lists.</p>
-    </details>`;
+    ${howTo(`<p class="small muted">Alerts show in the app only (no emails or phone notifications yet). They're checked every time My Stocks opens, using the latest price from Finnhub and the same flag rules as the overview's Flags column: red = concern, amber = worth watching. A flag alert fires when a flag <b>appears</b> that the stock didn't have at the last check (e.g. "Below 200-day avg", "RSI 28: oversold", "Earnings in 5 days"); a flag that goes away and comes back alerts again. Technical flags (RSI, 200-day average, volume) use daily price history, refreshed in the background when My Stocks opens (kept 12 hours, so about 2 Twelve Data requests per stock per day out of 800). Price alerts fire once when the price reaches your level; use "Switch on again" to reuse one. Alerts are saved to GitHub with your lists.</p>`, "How alerts work")}`;
   const save2 = () => { save(); renderAlerts(app); drawAlertBadges(app); };
   const clr = $("#al-clear", el); if(clr) clr.onclick = () => { if(confirm("Clear the list of past alerts? (Your price alerts stay.)")){ A.events = []; save2(); } };
   $("#al-form", el).onsubmit = e => { e.preventDefault(); const m = $("#al-msg", el);
@@ -5644,9 +5633,7 @@ async function renderWhatIf(app, tok){
         <div class="row"><button type="button" class="link" id="wi-add">+ Add a line</button><button class="primary">Compare</button><span id="wi-msg" class="small"></span></div>
       </form>
       <div id="wi-out" style="margin-top:12px">${result || ""}</div>
-      <details class="more"><summary>How this works</summary>
-        <p class="small muted">Starts from your holdings at today's prices in pounds (as in the risk card). A sale lowers that holding by the amount (blank = all of it); a purchase adds the amount to a holding, or adds a new stock. The measures are the risk card's: biggest single stock and sector (suggested limits ${RISK.stockAmber}%/${RISK.stockRed}% and ${RISK.sectorAmber}%/${RISK.sectorRed}%), and how the stocks moved together over the last year (volatility, beta and worst fall vs the S&amp;P 500, average correlation). Money left over from sales is counted as cash: it lowers every percentage but isn't a stock. A new stock needs its price history (1 Twelve Data request, kept 12 hours). Past behaviour, not a forecast, and not advice to trade.</p>
-      </details>`;
+      ${howTo(`<p class="small muted">Starts from your holdings at today's prices in pounds (as in the risk card). A sale lowers that holding by the amount (blank = all of it); a purchase adds the amount to a holding, or adds a new stock. The measures are the risk card's: biggest single stock and sector (suggested limits ${RISK.stockAmber}%/${RISK.stockRed}% and ${RISK.sectorAmber}%/${RISK.sectorRed}%), and how the stocks moved together over the last year (volatility, beta and worst fall vs the S&amp;P 500, average correlation). Money left over from sales is counted as cash: it lowers every percentage but isn't a stock. A new stock needs its price history (1 Twelve Data request, kept 12 hours). Past behaviour, not a forecast, and not advice to trade.</p>`, "How this works")}`;
     const sync = () => el.querySelectorAll("[data-wi]").forEach(x => { whatIf[+x.dataset.i][x.dataset.wi] = x.dataset.wi === "sym" ? normSym(x.value) : x.value; });
     el.querySelectorAll('[data-wi="side"]').forEach(x => x.onchange = () => { sync(); draw($("#wi-out", el).innerHTML); });
     $("#wi-add", el).onclick = () => { sync(); whatIf.push({ side: "B", sym: "", amt: "" }); draw($("#wi-out", el).innerHTML); };
@@ -5808,7 +5795,8 @@ async function renderEarnings(app, tok){
     ${up.length > 7 ? `<details class="more" style="margin-top:4px"><summary>Show all ${up.length}</summary><div style="overflow-x:auto"><table>${upHead}<tbody>${up.slice(7).map(upRow).join("")}</tbody></table></div></details>` : ""}
     ${past.length ? `<details class="more"><summary>Recent results (last 5 weeks): ${past.filter(x => surprise(x.epsActual, x.epsEstimate) >= 2).length} beat, ${past.filter(x => surprise(x.epsActual, x.epsEstimate) <= -2).length} missed</summary>
       <div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Stock</th><th class="num">EPS vs expected</th><th></th><th class="num hide-sm">Sales vs expected</th><th class="hide-sm"></th></tr></thead><tbody>${past.map(pastRow).join("")}</tbody></table></div></details>` : ""}
-    <p class="small muted" style="margin:10px 0 0">Holdings in bold, watchlist in grey; funds and ETFs left out. Dates from Finnhub, which can change until the company confirms them (usually a few weeks before). "Expected" = analysts' average forecast; EPS = earnings per share. Beat/Missed = at least 2% above/below the forecast. Shares often move sharply on results day.${failed.length ? ` Couldn't load: ${failed.map(esc).join(", ")}.` : ""}</p>`;
+    ${failed.length ? `<p class="small muted" style="margin:10px 0 0">Couldn't load: ${failed.map(esc).join(", ")}.</p>` : ""}
+    ${howTo(`Holdings in bold, watchlist in grey; funds and ETFs left out. Dates from Finnhub, which can change until the company confirms them (usually a few weeks before). "Expected" = analysts' average forecast; EPS = earnings per share. Beat/Missed = at least 2% above/below the forecast. Shares often move sharply on results day.`)}`;
 }
 /* ================= Settings ================= */
 function viewSettings(app){
