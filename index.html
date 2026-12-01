@@ -180,14 +180,14 @@ tr.sl-fcrow td{font-style:italic}
 @media (prefers-color-scheme:dark){ #c-chart,#perf,#c-sales{--s1:#3987e5;--s2:#d95926;--s3:#199e70;--vol:#334155} }
 .chartwrap{position:relative;padding-right:0;touch-action:pan-y}
 /* 7.59: a long press on a chart inspects it; no iPhone text selection / Copy-Look Up menu */
-.chartwrap,.slwrap,.chread{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.chartwrap,.slwrap,.chread,svg.spark{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 /* 7.59: the day readout sits in a fixed strip above the price chart (was a box floating over the lines) */
 .chread{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px;font-size:12px;color:var(--muted);min-height:20px;margin:0 0 6px;font-variant-numeric:tabular-nums}
 .chread .d{color:var(--muted);min-width:9.5em}
 .chread b{color:var(--ink);font-weight:600}
 .chread>span{white-space:nowrap}
 .chread .sq{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
-@media (max-width:699px){.chread{display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:2px 12px;min-height:52px}.chread .d{grid-column:1/-1}}
+@media (max-width:699px){.chread{display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:2px 12px;min-height:52px}.chread .d{grid-column:1/-1}.chread.slread{grid-template-columns:repeat(2,auto)}}
 .chartwrap svg{display:block;width:100%;height:420px}
 .chartwrap .rsiband{fill:var(--neutralbg)}
 .chartwrap .rsiln{stroke:var(--ink);stroke-width:1.5;opacity:.85}
@@ -3291,7 +3291,6 @@ function drawSales(el, S, F, unit, avRaw){
   const f0 = D.past.length, bar = (i, v, k, fc) => { if(!isNum(v)) return ""; const y0 = yP(Math.max(v, 0)), y1 = yP(Math.min(v, 0));
     return `<rect class="${k}${fc ? " fcb" : ""}" x="${(cx(i) + (k === "b-s" ? -bw - 3 : 3)).toFixed(1)}" y="${y0.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, y1 - y0).toFixed(1)}"/>`; };
   const seg = (a, b) => { let d = "", pen = false; for(let i = a; i <= b && i < n; i++){ if(!isNum(mv[i])){ pen = false; continue; } d += (pen ? "L" : "M") + cx(i).toFixed(1) + " " + yM(mv[i]).toFixed(1); pen = true; } return d; };
-  const legend = `<div class="legend"><span><i style="background:var(--s1)"></i>Sales</span><span><i style="background:var(--s3)"></i>Profit (net income)</span><span><i class="lk" style="background:var(--s2)"></i>Profit margin</span>${D.fc.length ? `<span><i class="sl-fck"></i>Forecast</span>` : ""}</div>`;
   const qNote = view === "q" ? ` A 4th quarter is the year's report minus the first three quarters.` : "";
   const fcNote = D.fc.length ? ` Forecasts (paler bars, shaded) are analysts' averages from Alpha Vantage${F.at ? `, saved ${slLong(ymd(new Date(F.at)))}${F.stale ? " (an older copy: the daily limit was reached)" : ""}` : ""}; forecast profit = their expected earnings per share × today's share count. Analysts usually leave out one-off costs (and often share-based pay), so forecast profit and margin can sit above what the company later reports.` : "";
   // both tables are listed under "Show the numbers", whichever view is on
@@ -3304,9 +3303,8 @@ function drawSales(el, S, F, unit, avRaw){
   el.innerHTML = `<p class="sl-sum" style="margin:0 0 10px">${bits.join(" ")}</p>
     <div class="row" style="justify-content:space-between;margin-bottom:6px">
       <div class="tabs" style="margin:0"><button data-v="y" class="${view === "y" ? "on" : ""}">Annual</button><button data-v="q" class="${view === "q" ? "on" : ""}"${S.q.past.length ? "" : ` disabled title="No quarterly reports (companies outside the US often report yearly only)"`}>Quarterly</button></div>
-      ${legend}
     </div>
-    ${n < 2 ? `<p class="muted">Not enough reports to draw a chart.</p>` : `<div class="slwrap">
+    ${n < 2 ? `<p class="muted">Not enough reports to draw a chart.</p>` : `<div class="chread slread" aria-live="polite"></div><div class="slwrap">
       <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Sales, profit and profit margin, ${view === "y" ? "by year" : "by quarter"}">
         ${D.fc.length ? `<rect class="fcband" x="${(L + slot * f0).toFixed(1)}" y="0" width="${(slot * D.fc.length).toFixed(1)}" height="${H - B}"/>` : ""}
         <rect id="slhl" class="hl" x="0" y="0" width="${slot.toFixed(1)}" height="${H - B}" style="display:none"/>
@@ -3324,39 +3322,39 @@ function drawSales(el, S, F, unit, avRaw){
         ${cols.map((c, i) => isNum(mv[i]) ? `<i class="sldot${c.fc ? " fc" : ""}" style="left:${pX(cx(i))};top:${pY(yM(mv[i]))}"></i>` : "").join("")}
       </div>
       <div class="slx">${cols.map((c, i) => { const l = lab(c).split(" "); return `<span style="left:${pX(cx(i))}"${c.fc ? ` class="fc"` : ""}>${view === "y" ? `${l[0].slice(0, 2)}<br>${l[0].slice(2)}` : `${l[0]}<br>${l[1]}`}</span>`; }).join("")}</div>
-      <div id="sltip" class="tip" style="display:none"></div>
     </div>`}
     <p class="small muted" style="margin:8px 0 0">${matchMedia("(hover:none)").matches ? "Tap" : "Hover over"} a ${view === "y" ? "year" : "quarter"} for its figures.</p>
     <details class="more"><summary>Show the numbers</summary>${tables()}</details>
-    ${howTo(`Sales and profit (net income) from the company's reports (Finnhub).${qNote}${fcNote}`, "Where these figures come from")}`;
+    ${howTo(`Sales and profit (net income) from the company's reports (Finnhub). The % in brackets is the change ${why}.${qNote}${fcNote}`, "Where these figures come from")}`;
   el.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { if(b.disabled) return; salesView = b.dataset.v; drawSales(el, S, F, unit, avRaw); });
   if(n < 2) return;
-  // hover / tap: the column lights up, one box lists its figures
-  const wrap = $(".slwrap", el), svg = $("svg", wrap), hl = $("#slhl", wrap), tip = $("#sltip", wrap);
+  // hover / tap: the column lights up; the strip above the chart (7.59, was a box over the bars) lists its figures,
+  // and the latest reported period's when nothing is picked
+  const wrap = $(".slwrap", el), svg = $("svg", wrap), hl = $("#slhl", wrap), rd = $(".slread", el);
   wrap.oncontextmenu = ev => ev.preventDefault();
-  const move = ev => {
-    const r = svg.getBoundingClientRect(), fx = (ev.clientX - r.left) / r.width * W, i = Math.max(0, Math.min(n - 1, Math.floor((fx - L) / slot))), c = cols[i];
-    hl.setAttribute("x", (L + slot * i).toFixed(1)); hl.style.display = "";
-    tip.replaceChildren();
-    const line = (txt, cls) => { const d = document.createElement("div"); if(cls) d.className = cls; d.textContent = txt; tip.append(d); };
-    const val = (color, label, v, extra) => { const d = document.createElement("div"); if(color){ const s = document.createElement("i"); s.className = "lk"; s.style.background = color; d.append(s); }
-      const b = document.createElement("b"); b.textContent = v; d.append(label + " ", b); if(extra){ const s = document.createElement("span"); s.className = "muted"; s.textContent = " " + extra; d.append(s); } tip.append(d); };
-    line(view === "y" ? `${slFY(c.end)} · ${c.fc ? "year to " + slMon(c.end) : "year to " + slLong(c.end)}` : `${c.fc ? "Quarter to " + slMon(c.end) : "3 months to " + slLong(c.end)}`, "muted");
-    if(c.fc) line(`Forecast${isNum(c.nRev || c.n) ? ` · ${c.nRev || c.n} analysts` : ""}`, "muted");
+  const readout = (i, latest) => { const c = cols[i]; rd.replaceChildren();
+    const dt = document.createElement("span"); dt.className = "d";
+    dt.textContent = (latest ? "Latest · " : "") + (view === "y" ? `${slFY(c.end)} · year to ${c.fc ? slMon(c.end) : slLong(c.end)}` : `${c.fc ? "Quarter to " + slMon(c.end) : "3 months to " + slLong(c.end)}`) +
+      (c.fc ? ` · forecast${isNum(c.nRev || c.n) ? `, ${c.nRev || c.n} analysts` : ""}` : "");
+    rd.append(dt);
+    const item = (color, label, v, extra, sq) => { const sp = document.createElement("span");
+      const s = document.createElement("i"); s.className = sq ? "sq" : "lk"; s.style.background = color; sp.append(s);
+      const b = document.createElement("b"); b.textContent = v; sp.append(label + " ", b); if(extra){ const m = document.createElement("span"); m.className = "muted"; m.textContent = " (" + extra + ")"; sp.append(m); } rd.append(sp); };
     const g = yearAgo(c, "revenue"), gp = yearAgo(c, "net"), m = slMargin(c);
-    val("var(--s1)", "Sales", isNum(c.revenue) ? money(c.revenue) : "—", isNum(g) ? fmtPct(g, 1) : "");
-    val("var(--s3)", "Profit", isNum(c.net) ? money(c.net) : "—", isNum(gp) && c.net > 0 ? fmtPct(gp, 1) : "");
-    val("var(--s2)", "Profit margin", isNum(m) ? m.toFixed(1) + "%" : "—");
-    if(c.fc && isNum(c.eps)) line(`Expected EPS ${pjMoney(c.eps)} × today's shares`, "muted");
-    else if(isNum(g)) line(`% = ${why}`, "muted");
-    tip.style.display = "";
-    // beside the column (right of it, or left past the middle), always kept inside the chart's width
-    const left = cx(i) / W * r.width, half = slot / W * r.width * 0.5, tw = tip.offsetWidth;
-    let x = left > r.width * 0.55 ? left - tw - half : left + half; if(x + tw > r.width) x = left - tw - half; tip.style.left = Math.max(0, Math.min(r.width - tw, x)) + "px";
+    item("var(--s1)", "Sales", isNum(c.revenue) ? money(c.revenue) : "—", isNum(g) ? fmtPct(g, 1) : "", true);
+    item("var(--s3)", "Profit", isNum(c.net) ? money(c.net) : "—", isNum(gp) && c.net > 0 ? fmtPct(gp, 1) : "", true);
+    item("var(--s2)", "Margin", isNum(m) ? m.toFixed(1) + "%" : "—");
   };
-  const hide = () => { hl.style.display = "none"; tip.style.display = "none"; };
+  const latestI = Math.max(0, f0 - 1);
+  const move = ev => {
+    const r = svg.getBoundingClientRect(), fx = (ev.clientX - r.left) / r.width * W, i = Math.max(0, Math.min(n - 1, Math.floor((fx - L) / slot)));
+    hl.setAttribute("x", (L + slot * i).toFixed(1)); hl.style.display = "";
+    readout(i, false);
+  };
+  const hide = () => { hl.style.display = "none"; readout(latestI, true); };
+  readout(latestI, true);
   wrap.onpointermove = move; wrap.onpointerdown = move;
-  // a finger lifting also "leaves": on touch the readout stays until a tap elsewhere
+  // a finger lifting also "leaves": on touch the picked column stays until a tap elsewhere
   wrap.onpointerleave = ev => { if(ev.pointerType !== "touch") hide(); };
   slHide = ev => { if(!wrap.isConnected || !wrap.contains(ev.target)) hide(); };
 }
