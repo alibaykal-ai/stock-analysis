@@ -534,7 +534,7 @@ html.sharing .cmp-name{display:block}
   <a href="#settings" data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.03 14.38L6.33 20.08A1.70 1.70 0 0 1 3.92 17.67L9.62 11.97A5.6 5.6 0 0 1 16.98 4.33L13.75 7.56A1.90 1.90 0 0 0 16.44 10.25L19.67 7.02A5.6 5.6 0 0 1 12.03 14.38Z"/></svg>Settings</a>
 </nav>
 <footer>
-  <b id="appver">Version 7.60</b> · 1 Dec 2026 · <a href="#" id="updchk">Check for updates</a><span id="syncstat"></span><span id="rqfoot"></span> ·
+  <b id="appver">Version 7.61</b> · 1 Dec 2026 · <a href="#" id="updchk">Check for updates</a><span id="syncstat"></span><span id="rqfoot"></span> ·
   For information only, not financial advice. Market data from Finnhub, Alpha Vantage and Twelve Data (free plans), usually delayed; economic data from FRED.
   Verdicts compare numbers with the stock's own past and with similar companies, and fair values and analyst forecasts are estimates; they are not buy or sell signals.
 </footer>
@@ -3522,9 +3522,7 @@ function drawChart(el, h){
   const xl = []; const nl = 5; for(let j = 0; j < nl; j++){ const k = Math.round(j * (idx.length - 1) / (nl - 1)); xl.push([k, h.d[idx[k]]]); }
   const dLab = d => new Date(d + "T00:00:00").toLocaleDateString(undefined, months <= 12 ? {month:"short", day:"numeric"} : {month:"short", year:"numeric"});
   const bw = Math.max(1, (W - L - R) / vb.length - (vb.length < 150 ? 2 : 0.6));
-  // direct end labels, nudged apart so they don't overlap
-  const ends = [["Price", h.c[last], "var(--s1)"], ["50d", m50[last], "var(--s2)"], ["200d", m200[last], "var(--s3)"]].filter(e => isNum(e[1])).map(e => ({ t: e[0], y: yP(e[1]), c: e[2] })).sort((a,b) => a.y - b.y);
-  for(let j = 1; j < ends.length; j++) if(ends[j].y - ends[j-1].y < 16) ends[j].y = ends[j-1].y + 16; // 16 units ≈ 14.6px: clear of the 12px labels (7.59)
+  // 7.61 (owner): no Price / 50d / 200d labels at the line ends: the colour key above the chart names the lines
   el.innerHTML = `
     <p style="margin:0 0 10px">${summary}</p>
     <div class="row" style="justify-content:space-between;margin-bottom:6px">
@@ -3543,12 +3541,11 @@ function drawChart(el, h){
         <path d="${(() => { let d = "", pen = false; idx.forEach((i, k) => { const v = tx.rsi[i]; if(!isNum(v)){ pen = false; return; } d += (pen ? "L" : "M") + xs(k).toFixed(1) + " " + yR(v).toFixed(1); pen = true; }); return d; })()}" class="ln rsiln"/>
         <line id="xh" class="xh" x1="0" x2="0" y1="${T}" y2="${RT+RH}" style="display:none"/>
       </svg>
-      <div class="ylab">${ticks.map(v => `<span style="top:${(yP(v)/H*SVGH).toFixed(1)}px">${v.toFixed(dec)}</span>`).join("")}
-        ${ends.map(e => `<b style="top:${(e.y/H*SVGH).toFixed(1)}px;color:var(--ink)"><i style="background:${e.c}"></i>${e.t}</b>`).join("")}</div>
+      <div class="ylab">${ticks.map(v => `<span style="top:${(yP(v)/H*SVGH).toFixed(1)}px">${v.toFixed(dec)}</span>`).join("")}</div>
       <div class="xlab">${xl.map(([k, d], j) => `<span style="left:${(xs(k)/W*100).toFixed(2)}%;transform:translateX(${j===0?"0":j===nl-1?"-100%":"-50%"})">${dLab(d)}</span>`).join("")}</div>
       <div class="vlab" style="top:${((T+PH+GAP)/H*SVGH).toFixed(1)}px">Volume</div>
       <div class="vlab" style="top:${(RT/H*SVGH).toFixed(1)}px">RSI (14)</div>
-      <div class="ylab">${[70,30].map(v => `<span style="top:${(yR(v)/H*SVGH).toFixed(1)}px;transform:translateY(-50%);left:auto;right:30px">${v}</span>`).join("")}</div>
+      <div class="ylab">${[70,30].map(v => `<span style="top:${(yR(v)/H*SVGH).toFixed(1)}px;transform:translateY(-50%);left:auto;right:2px">${v}</span>`).join("")}</div>
       <div id="tip" class="tip" style="display:none"></div>
     </div>
     <p class="small muted" style="margin:8px 0 0">${chartRange}: ${fmtPct(chg,1)} (from ${fmt(first)}). Daily closing prices from Twelve Data.</p>
