@@ -323,6 +323,7 @@ footer{max-width:1100px;margin:0 auto;padding:8px 16px 32px;font-size:12px;color
   .listtbl td.c-val{grid-area:val}
   .listtbl td.c-value{grid-area:value;display:block!important;text-align:right;color:var(--muted)}
   .listtbl td.c-value:not(:empty)::before{content:"Value ";font-size:13px}
+  .listtbl td.c-value .gain{margin-top:2px}
   .listtbl td.c-health{grid-area:health;text-align:right}
   .listtbl td.c-health:not(:empty)::before{content:"Health ";font-size:13px;color:var(--muted)}
   .listtbl td.c-flags{grid-area:flags}
@@ -534,7 +535,7 @@ html.sharing .cmp-name{display:block}
   <a href="#settings" data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.03 14.38L6.33 20.08A1.70 1.70 0 0 1 3.92 17.67L9.62 11.97A5.6 5.6 0 0 1 16.98 4.33L13.75 7.56A1.90 1.90 0 0 0 16.44 10.25L19.67 7.02A5.6 5.6 0 0 1 12.03 14.38Z"/></svg>Settings</a>
 </nav>
 <footer>
-  <b id="appver">Version 7.61</b> · 1 Dec 2026 · <a href="#" id="updchk">Check for updates</a><span id="syncstat"></span><span id="rqfoot"></span> ·
+  <b id="appver">Version 7.62</b> · 1 Dec 2026 · <a href="#" id="updchk">Check for updates</a><span id="syncstat"></span><span id="rqfoot"></span> ·
   For information only, not financial advice. Market data from Finnhub, Alpha Vantage and Twelve Data (free plans), usually delayed; economic data from FRED.
   Verdicts compare numbers with the stock's own past and with similar companies, and fair values and analyst forecasts are estimates; they are not buy or sell signals.
 </footer>
@@ -1434,6 +1435,34 @@ function myHoldings(){
     return { ...h, shares: Math.round((base + m) * 1e6) / 1e6, baseShares: base, bankShares, manualShares: m, accts }; })
     .filter(h => !(h.accts && h.shares <= 1e-9)); // fully sold with typed sales: row hidden (still counted in your results)
 }
+// 7.62: all-time gain on My Stocks, under Value: today's value against the book cost of the shares still held
+// (average cost; a sale takes its share of the cost out, as brokers count it). Worked out in the currency the money was paid in:
+// Barclays orders in pounds (so it matches the Barclays app, currency moves included), dollar-only typed orders
+// (e.g. Robinhood) in dollars. Orders in both: dollars turned into pounds at that day's rate (FRED, saved macro data).
+// Nothing is shown when the orders don't add up to today's share count (history incomplete): no figure beats a wrong one.
+async function gainFor(h, price, cur, usdPerGbp){
+  if(!isNum(price) || !isNum(h.shares) || h.shares <= 0) return null;
+  const keys = Object.keys(state.nameMap || {}).filter(k => state.nameMap[k].symbol === h.symbol);
+  const bank = ((state.trades && state.trades.rows) || []).filter(t => keys.includes(t.k)).map(t => ({ d: t.d, s: t.s, q: t.q, a: t.a, cur: "GBP" }));
+  const typed = buysFor(h.symbol).map(b => ({ d: b.d, s: b.s, q: b.q, a: b.q * b.px, cur: b.cur === "GBP" ? "GBP" : "USD" }));
+  const trades = [...bank, ...typed].sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+  if(!trades.length || trades.some(t => !isNum(t.q) || !isNum(t.a))) return null;
+  let base = trades.every(t => t.cur === "USD") ? "USD" : "GBP", conv = t => t.a;
+  if(trades.some(t => t.cur !== base)){
+    const fx = await safe(macroData()), s = fx.ok && fx.v.series.DEXUSUK;
+    if(!s) return null;
+    conv = t => t.cur === "GBP" ? t.a : t.a / rateOn(s, t.d);
+  }
+  let shares = 0, cost = 0;
+  for(const t of trades){ const a = conv(t); if(!isNum(a)) return null;
+    if(t.s === "B"){ shares += t.q; cost += a; } else { const avg = shares > 0 ? cost / shares : 0; cost -= avg * Math.min(t.q, shares); shares -= t.q; } }
+  if(Math.abs(shares - h.shares) > Math.max(1e-3, h.shares * 1e-4) || !(cost > 0)) return null;
+  // today's value in the same currency
+  const native = cur === "GBX" ? price * h.shares / 100 : price * h.shares, nCur = cur === "GBX" ? "GBP" : cur;
+  const value = nCur === base ? native : nCur === "USD" && base === "GBP" ? native / usdPerGbp : nCur === "GBP" && base === "USD" ? native * usdPerGbp : NaN;
+  if(!isNum(value)) return null;
+  return { pct: (value / cost - 1) * 100, cost, value, base };
+}
 let buyOpen = false, addOpen = false; // addOpen: phone only, the "+ Add" fold
 let homeTab = "mine", homeSec = "list"; // left menu: list (My Stocks / Watchlist), earn, risk, perf
 function viewHome(app, tok){
@@ -1652,6 +1681,11 @@ async function fillRow(app, h, tok){
     const manual = !(q.ok && isNum(q.v.c) && q.v.c > 0);
     const sym = manual || pc === "GBP" ? "£" : pc === "USD" || !pc ? "$" : "";
     set("value", isNum(price)&&isNum(h.shares) ? (pc === "GBX" && !manual ? "£" + fmt(price*h.shares/100) : sym + fmt(price*h.shares) + (sym ? "" : " " + esc(pc))) : "—");
+    const cur = manual ? "GBP" : pc === "GBX" || pc === "GBP_PENCE" ? "GBX" : pc || "USD";
+    const fx = (await hvFor(tok).catch(() => ({}))).usdPerGbp; if(!live(tok)) return; // same rate as the total (no extra requests)
+    const g = await gainFor(h, price, cur, fx); if(!live(tok)) return;
+    const vEl = tr.querySelector('[data-f="value"]');
+    if(g && vEl && isNum(g.pct)) vEl.insertAdjacentHTML("beforeend", `<div class="gain ${cls(g.pct)}" title="All-time gain: today's value against what you paid for the shares you hold (${g.base === "GBP" ? "in pounds, so currency moves count, as in your Barclays app" : "in dollars"}): ${g.base === "GBP" ? "£" : "$"}${fmt(g.cost)} paid">${fmtPct(g.pct, 1)}</div>`);
   }
   if(isStock){
     const r = RATIOS[0];
