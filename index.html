@@ -530,7 +530,7 @@ html.sharing .cmp-name{display:block}
   <a href="#settings" data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>Settings</a>
 </nav>
 <footer>
-  <b id="appver">Version 7.56</b> · 1 Dec 2026 · <a href="#" id="updchk">Check for updates</a><span id="syncstat"></span><span id="rqfoot"></span> ·
+  <b id="appver">Version 7.57</b> · 1 Dec 2026 · <a href="#" id="updchk">Check for updates</a><span id="syncstat"></span><span id="rqfoot"></span> ·
   For information only, not financial advice. Market data from Finnhub, Alpha Vantage and Twelve Data (free plans), usually delayed; economic data from FRED.
   Verdicts compare numbers with the stock's own past and with similar companies, and fair values and analyst forecasts are estimates; they are not buy or sell signals.
 </footer>
@@ -1322,15 +1322,33 @@ const RATIOS = [
     help:"Price compared with the cash the business actually generates after investment." },
 ];
 function pick(obj, keys){ if(!obj) return undefined; for(const k of keys){ if(isNum(obj[k])) return obj[k]; } return undefined; }
+// Finnhub's P/E history (7.57): a period with a loss has no P/E (left out of the series), one with under 1% net margin a huge one
+// (net margin = P/S ÷ P/E). The remaining P/Es come from the years profits were barely starting, so they make today look cheap
+// (BE: usual 684×, OSCR 79×). The periods with a P/S tell how many there should be. More than a quarter of them with a loss or
+// under 1% margin → no usual P/E (same idea as the worked-out history's 3.11 rule); fewer → those few periods are left out.
+function peThinFh(metricJson){
+  const cutoff = new Date(); cutoff.setFullYear(cutoff.getFullYear()-state.settings.years);
+  const series = metricJson && metricJson.series || {};
+  for(const [freq, pk, sk] of [["quarterly","peTTM","psTTM"],["annual","pe","ps"]]){
+    const s = series[freq]; if(!s || !Array.isArray(s[sk])) continue;
+    const ps = s[sk].filter(p => p && isNum(p.v) && p.v > 0 && new Date(p.period) >= cutoff); if(!ps.length) continue;
+    const pe = new Map((Array.isArray(s[pk]) ? s[pk] : []).filter(p => p && isNum(p.v)).map(p => [p.period, p.v]));
+    const thin = ps.filter(p => !(pe.get(p.period) > 0) || p.v / pe.get(p.period) < 0.01).map(p => p.period);
+    return { freq, thin, n: ps.length, bad: thin.length / ps.length > 0.25 };
+  }
+  return null;
+}
 function history(metricJson, r){
   const yrs = state.settings.years;
   const cutoff = new Date(); cutoff.setFullYear(cutoff.getFullYear()-yrs);
   const series = metricJson && metricJson.series || {};
+  const thin = r.id === "pe" ? peThinFh(metricJson) : null;
+  if(thin && thin.bad) return null;
   for(const freq of ["quarterly","annual"]){
     const s = series[freq]; if(!s) continue;
     for(const key of r.series){
       const arr = s[key]; if(!Array.isArray(arr)) continue;
-      const vals = arr.filter(p => p && isNum(p.v) && new Date(p.period) >= cutoff && (!r.positiveOnly || p.v > 0)).map(p=>p.v);
+      const vals = arr.filter(p => p && isNum(p.v) && new Date(p.period) >= cutoff && (!r.positiveOnly || p.v > 0) && !(thin && thin.thin.includes(p.period))).map(p=>p.v);
       if(vals.length >= (freq==="quarterly"?6:3)) return { vals, freq, median: median(vals), lo: quantile(vals,.25), hi: quantile(vals,.75) };
     }
   }
@@ -2522,9 +2540,11 @@ async function renderValuation(app, sym, met, prof, tok, price){
   };
   // Missing history: work it out from reports + month-end prices (1 Alpha Vantage request, kept a week)
   let histState = "", histNote = "";
-  const needHist = RATIOS.some(r => isNum(nowValue(met, r)) && nowValue(met, r) > 0 && !history(met, r));
+  const peThin = peThinFh(met), thinNote = "P/E history left out: the company made a loss or almost no profit in part of the last " + state.settings.years + " years, so its past P/E isn't a fair benchmark (it would make today's price look cheap). Fair value skips \"its usual P/E\" for the same reason.";
+  const needHist = RATIOS.some(r => isNum(nowValue(met, r)) && nowValue(met, r) > 0 && !history(met, r) && !(r.id === "pe" && peThin && peThin.bad));
+  if(peThin && peThin.bad) histNote = thinNote;
   let histP = Promise.resolve();
-  if(needHist && !state.avKey) histNote = `Some ratios have no history in the main data source. Add a free Alpha Vantage key in <a href="#settings">Settings</a> and the app will work it out from the company's reports.`;
+  if(needHist && !state.avKey) histNote = (histNote ? histNote + " " : "") + `Some ratios have no history in the main data source. Add a free Alpha Vantage key in <a href="#settings">Settings</a> and the app will work it out from the company's reports.`;
   else if(needHist){
     histState = "loading";
     histP = Promise.all([safe(fh.fin(sym)), safe(fh.finQ(sym)), safe(avq.monthly(sym))]).then(([f, fq, mo]) => {
@@ -2532,7 +2552,7 @@ async function renderValuation(app, sym, met, prof, tok, price){
       if(!mo.ok){ histNote = `Couldn't fetch past prices to work out the missing history: ${esc(mo.e.message)}`; return; }
       try{ met.calcHist = calcHistory(f.ok ? f.v : null, fq.ok ? fq.v : null, mo.v, prof);
         if(met.calcHist && met.calcHist.peThin.some(d => new Date(d) >= new Date(Date.now() - state.settings.years*365.25*864e5)))
-          histNote = "P/E history left out: the company made a loss or almost no profit in part of the last " + state.settings.years + " years, so its past P/E isn't a fair benchmark (it would make today's price look cheap). Fair value skips \"its usual P/E\" for the same reason."; }catch(e){ histNote = "Couldn't work out the missing history from the reports."; }
+          histNote = thinNote; }catch(e){ histNote = "Couldn't work out the missing history from the reports."; }
     });
   }
   draw(null);
@@ -2851,7 +2871,7 @@ function fvMethods(inp, a, met, fx){
   if(epsOk && peHist){
     const ad = adjPE(peHist.median, gNow, inp.epsG5, a.r);
     out.push({ name:"Its usual P/E", v: ad.pe * inp.eps, counted:true, note: peNote(`its usual P/E (last ${state.settings.years} years)`, peHist.median, ad, inp.epsG5, "its past 5 years") });
-  } else out.push({ name:"Its usual P/E", v:NaN, note: !epsOk ? "Skipped: the company isn't profitable, so P/E doesn't apply." : met && met.calcHist && met.calcHist.peThin && met.calcHist.peThin.length ? "Skipped: profits were negative or close to zero in part of the last years, so its past P/E isn't a fair benchmark." : "Skipped: not enough P/E history." });
+  } else out.push({ name:"Its usual P/E", v:NaN, note: !epsOk ? "Skipped: the company isn't profitable, so P/E doesn't apply." : met && ((met.calcHist && met.calcHist.peThin && met.calcHist.peThin.length) || (peThinFh(met) || {}).bad) ? "Skipped: profits were negative or close to zero in part of the last years, so its past P/E isn't a fair benchmark." : "Skipped: not enough P/E history." });
   const pm = peerInfo && peerInfo.medians.pe, pf = peerInfo && peerInfo.medians.fwdPE;
   if(!peerInfo) out.push({ name:"Peer P/E", v:NaN, loading:true, note:"Loading similar companies…" });
   else if(epsOk && inp.fwd && isNum(pf)){ const f = inp.fwd, mo = Math.round(f.m);
@@ -5721,7 +5741,7 @@ function ideasRules(R){
       <li><b>Growing</b>: sales up at least ${R.growth5 ?? 3}% a year over 5 years, and not down more than ${Math.abs(R.growth1 ?? -5)}% over the last 12 months.</li>
       <li><b>Profits not at an unusual high</b>: a net margin ${R.peakX ?? 1.5}× its 5-year average and ${R.peakPts ?? 3}+ points above is left out (a cycle peak or one-off gains make the P/E look cheap; e.g. Alphabet's investment gains).</li>
       <li><b>Sales boom</b> (shown, with a warning): sales up ${R.boom ?? 100}% or more over the last 12 months. Profits from a boom may not last (e.g. Supermicro, from AI server demand), so its low P/E can mislead: the margin test above can't see it when margins stay normal and only sales jump.</li>
-      <li><b>Cheaper than usual</b>: P/E at least ${R.cheaper ?? 10}% below its usual (the middle of its last 5 fiscal years' P/E), on today's earnings and on next year's expected earnings, whichever is dearer.</li>
+      <li><b>Cheaper than usual</b>: P/E at least ${R.cheaper ?? 10}% below its usual (the middle of its last 5 fiscal years' P/E; none if 2 or more of those years had a loss or under 1% net margin, and a single such year is left out), on today's earnings and on next year's expected earnings, whichever is dearer.</li>
     </ul>
     <p>Sorted by how far below its usual P/E. A stock can be cheap for a good reason (slowing growth, a problem the numbers don't show yet), and Finnhub's ready-made ratios are sometimes wrong, so this is a list of names to look at, not advice: open a stock for the app's full check (fair value, health, outside views).</p>`;
 }
