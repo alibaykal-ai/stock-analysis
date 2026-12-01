@@ -52,6 +52,8 @@ h2{font-size:16px;margin:0 0 12px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
+/* 7.63: iPhone Safari zooms into any text box under 16px when it is tapped (then the page scrolls sideways). 16px on phones and touch screens stops that; pinch-zoom still works */
+@media (max-width:700px),(pointer:coarse){ input,select,textarea{font-size:16px!important} input[type=file]{max-width:100%} }
 button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 12px;cursor:pointer}
 button.primary{background:var(--accent);border-color:var(--accent);color:var(--onaccent)}
 button.link{border:none;background:none;color:var(--muted);padding:4px 6px}
@@ -535,7 +537,7 @@ html.sharing .cmp-name{display:block}
   <a href="#settings" data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.03 14.38L6.33 20.08A1.70 1.70 0 0 1 3.92 17.67L9.62 11.97A5.6 5.6 0 0 1 16.98 4.33L13.75 7.56A1.90 1.90 0 0 0 16.44 10.25L19.67 7.02A5.6 5.6 0 0 1 12.03 14.38Z"/></svg>Settings</a>
 </nav>
 <footer>
-  <b id="appver">Version 7.62</b> · 1 Dec 2026 · <a href="#" id="updchk">Check for updates</a><span id="syncstat"></span><span id="rqfoot"></span> ·
+  <b id="appver">Version 7.63</b> · 1 Dec 2026 · <a href="#" id="updchk">Check for updates</a><span id="syncstat"></span><span id="rqfoot"></span> ·
   For information only, not financial advice. Market data from Finnhub, Alpha Vantage and Twelve Data (free plans), usually delayed; economic data from FRED.
   Verdicts compare numbers with the stock's own past and with similar companies, and fair values and analyst forecasts are estimates; they are not buy or sell signals.
 </footer>
