@@ -537,7 +537,7 @@ html.sharing .cmp-name{display:block}
   <a href="#settings" data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.03 14.38L6.33 20.08A1.70 1.70 0 0 1 3.92 17.67L9.62 11.97A5.6 5.6 0 0 1 16.98 4.33L13.75 7.56A1.90 1.90 0 0 0 16.44 10.25L19.67 7.02A5.6 5.6 0 0 1 12.03 14.38Z"/></svg>Settings</a>
 </nav>
 <footer>
-  <b id="appver">Version 7.63</b> · 1 Dec 2026 · <a href="#" id="updchk">Check for updates</a><span id="syncstat"></span><span id="rqfoot"></span> ·
+  <b id="appver">Version 7.64</b> · 8 Dec 2026 · <a href="#" id="updchk">Check for updates</a><span id="syncstat"></span><span id="rqfoot"></span> ·
   For information only, not financial advice. Market data from Finnhub, Alpha Vantage and Twelve Data (free plans), usually delayed; economic data from FRED.
   Verdicts compare numbers with the stock's own past and with similar companies, and fair values and analyst forecasts are estimates; they are not buy or sell signals.
 </footer>
@@ -1442,6 +1442,31 @@ function myHoldings(){
 // Barclays orders in pounds (so it matches the Barclays app, currency moves included), dollar-only typed orders
 // (e.g. Robinhood) in dollars. Orders in both: dollars turned into pounds at that day's rate (FRED, saved macro data).
 // Nothing is shown when the orders don't add up to today's share count (history incomplete): no figure beats a wrong one.
+// 7.64 (owner, 8 Dec): average cost per share on the stock page, in the stock's own currency: dollars for US stocks,
+// pounds for UK funds and ETFs (prices in pence are shown in pounds). Every order is turned into that currency at its own
+// day's exchange rate (FRED), so a US stock's figure compares with its dollar price; it won't equal Barclays' pounds figure.
+// Average-cost method as gainFor; nothing when the orders don't add up to today's share count.
+const hasOrders = sym => { const keys = Object.keys(state.nameMap || {}).filter(k => state.nameMap[k].symbol === sym);
+  return buysFor(sym).length > 0 || ((state.trades && state.trades.rows) || []).some(t => keys.includes(t.k)); };
+async function avgCostFor(h, cur){
+  if(!isNum(h.shares) || h.shares <= 0) return null;
+  const want = cur === "GBX" || cur === "GBP" ? "GBP" : cur === "USD" ? "USD" : null; if(!want) return null;
+  const keys = Object.keys(state.nameMap || {}).filter(k => state.nameMap[k].symbol === h.symbol);
+  const bank = ((state.trades && state.trades.rows) || []).filter(t => keys.includes(t.k)).map(t => ({ d: t.d, s: t.s, q: t.q, a: t.a, cur: "GBP" }));
+  const typed = buysFor(h.symbol).map(b => ({ d: b.d, s: b.s, q: b.q, a: b.q * b.px, cur: b.cur === "GBP" ? "GBP" : "USD" }));
+  const trades = [...bank, ...typed].sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+  if(!trades.length || trades.some(t => !isNum(t.q) || !isNum(t.a))) return null;
+  let conv = t => t.a;
+  if(trades.some(t => t.cur !== want)){
+    const fx = await safe(macroData()), s = fx.ok && fx.v.series.DEXUSUK; if(!s) return null;
+    conv = t => t.cur === want ? t.a : want === "USD" ? t.a * rateOn(s, t.d) : t.a / rateOn(s, t.d);
+  }
+  let shares = 0, cost = 0;
+  for(const t of trades){ const a = conv(t); if(!isNum(a)) return null;
+    if(t.s === "B"){ shares += t.q; cost += a; } else { const avg = shares > 0 ? cost / shares : 0; cost -= avg * Math.min(t.q, shares); shares -= t.q; } }
+  if(Math.abs(shares - h.shares) > Math.max(1e-3, h.shares * 1e-4) || !(cost > 0)) return null;
+  return { v: cost / shares, cur: want, conv: trades.some(t => t.cur !== want), n: trades.length };
+}
 async function gainFor(h, price, cur, usdPerGbp){
   if(!isNum(price) || !isNum(h.shares) || h.shares <= 0) return null;
   const keys = Object.keys(state.nameMap || {}).filter(k => state.nameMap[k].symbol === h.symbol);
@@ -2466,14 +2491,23 @@ async function viewStock(app, sym, tok){
     ["Beta (vs market)", fmt(mm.beta)],
   ];
   const own = holding && isNum(holding.shares);
-  if(own) stats.unshift(["Your value", isNum(price)?fmt(price*holding.shares):"—"], ["Your shares", fmt(holding.shares, holding.shares%1?4:0)]);
+  const showAvg = own && hasOrders(sym);
+  if(own) stats.unshift(["Your value", isNum(price)?fmt(price*holding.shares):"—"], ["Your shares", fmt(holding.shares, holding.shares%1?4:0)], ...(showAvg ? [["Your average cost", "…"]] : []));
   // iPhone (6.2): 4 key tiles show, the rest behind "More numbers". Owned: your value & shares + 52-week range; else market cap, 52-week range, dividend.
-  const key = own ? ["Your value","Your shares","52-week high","52-week low"] : ["Market cap","52-week high","52-week low","Dividend yield","Beta (vs market)"];
-  $("#s-stats",app).innerHTML = stats.map(([k,v])=>`<div class="stat${key.includes(k) ? "" : " x"}${/^Your /.test(k) ? " mine" : ""}"><span>${k}</span><b>${v}</b></div>`).join("") +
+  // 7.64: with your average cost, 6 (3 rows of 2): + market cap (stocks) or dividend yield (funds).
+  const key = own ? ["Your value","Your shares","52-week high","52-week low", ...(showAvg ? ["Your average cost", isFund ? "Dividend yield" : "Market cap"] : [])] : ["Market cap","52-week high","52-week low","Dividend yield","Beta (vs market)"];
+  $("#s-stats",app).innerHTML = stats.map(([k,v])=>`<div class="stat${key.includes(k) ? "" : " x"}${/^Your /.test(k) ? " mine" : ""}"${k === "Your average cost" ? ' id="s-avg"' : ""}><span>${k}</span><b>${v}</b></div>`).join("") +
     (splitF && splitF !== 1 ? `<div class="small muted" style="grid-column:1/-1;flex-basis:100%;margin-top:2px">Adjusted for ${/^(8|11|18)\b/.test(String(Math.round(splitF > 1 ? splitF : 1 / splitF))) ? "an" : "a"} ${splitF > 1 ? `${splitF}-for-1` : `1-for-${Math.round(1 / splitF)} reverse`} stock split: Finnhub still had ${(() => { const w = [splitS.ps !== 1 && "its per-share figures (earnings, book value, sales)", splitS.sh !== 1 && "the share count", splitS.f52 !== 1 && "the 52-week range"].filter(Boolean); return w.length > 1 ? w.slice(0, -1).join(", ") + " and " + w[w.length - 1] : w[0]; })()} on the old basis, so ${splitS.ps !== 1 || [splitS.sh, splitS.f52].filter(x => x !== 1).length > 1 ? "they're" : "it's"} converted here.</div>` : "");
 
   { const sg = $("#s-stats",app); if(sg.querySelector(".stat.x:not(.web)")){ sg.insertAdjacentHTML("beforeend", `<button type="button" class="statmore">More numbers</button>`);
     const mb = sg.querySelector(".statmore"); mb.onclick = () => { const o = sg.classList.toggle("open"); mb.textContent = o ? "Fewer numbers" : "More numbers"; }; } }
+  if(showAvg){ const pc = String(prof.currency || "").toUpperCase(), manual = !(q.ok && isNum(q.v.c) && q.v.c > 0);
+    const cur = manual ? "GBP" : pc === "GBX" || pc === "GBP_PENCE" ? "GBX" : pc || "USD";
+    avgCostFor(holding, cur).then(a => { if(!live(tok)) return; const el = $("#s-avg", app); if(!el) return;
+      if(!a){ el.remove(); return; }
+      const sign = a.cur === "GBP" ? "£" : "$", why = `<p>What you paid for each share you still hold, on average: the cost of your purchases (${a.n} order${a.n === 1 ? "" : "s"} from your bank file and the ones you typed in), with each sale taking out its share of the cost, the way brokers count it.</p>` +
+        (a.cur === "USD" ? `<p>In dollars, to compare with the share price.${a.conv ? " Orders paid in pounds are turned into dollars at the exchange rate on the day of each order (FRED), so this won't match the pounds figure in your Barclays app, and the gain % in My Stocks (in pounds) also counts currency moves." : ""}</p>` : `<p>In pounds${pc === "GBX" ? " (the price is quoted in pence: divide it by 100 to compare)" : ""}.${a.conv ? " Orders paid in dollars are turned into pounds at the exchange rate on the day of each order (FRED)." : ""}</p>`);
+      el.innerHTML = `<span>Your average cost ${infoBtn("avgcost-" + sym, "Your average cost", why)}</span><b>${sign}${fmt(a.v)}</b>`; }); }
   if(!isFund){
     if(!m.ok){ $("#val",app).innerHTML = `<p class="err">${esc(m.e.message)}</p>`; $("#health",app).innerHTML=""; $("#fv",app).innerHTML=""; $("#proj",app).innerHTML=""; $("#sales",app).innerHTML=""; }
     else { renderHealth(app, mm, price, prof); const finP = Promise.all([safe(fh.fin(sym)), safe(fh.finQ(sym))]); finP.then(([f, fq]) => live(tok) && renderHealth(app, mm, price, prof, f.ok ? f.v : null, fq.ok ? fq.v : null)); const peerP = renderValuation(app, sym, met, prof, tok, price); const avP = state.avKey ? Promise.all([null, safe(avq.estimates(sym))]) : null; const repP = Promise.all([finP, safe(fh.earnings(sym))]).then(([[f, fq], e]) => ({ fin: f.ok ? f.v : null, finQ: fq.ok ? fq.v : null, cal: e.ok ? e.v : null })); renderFairValue(app, sym, met, prof, price, peerP, avP, tok, repP); repP.then(r => { const ve = $("#val", app); if(live(tok) && ve && ve._pegRep) ve._pegRep(r); }); renderOutside(app, sym); renderProjection(app, sym, met, prof, price, finP, peerP, avP, tok); renderSales(app, sym, prof, finP, avP, tok); }
