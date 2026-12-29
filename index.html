@@ -305,7 +305,7 @@ footer{max-width:1100px;margin:0 auto;padding:8px 16px 32px;font-size:12px;color
   .sgroup>summary{min-height:44px}
   .listtbl:not(.editing) td.c-del{display:none}
   .listtbl tr.grp{display:block;padding:16px 2px 6px}
-  .listtbl tr.grp td{padding-top:0}
+  .listtbl tr.grp td{padding-top:0;border:0}
   .listtbl tr.fundrow td.c-val,.listtbl tr.fundrow td.c-health,.listtbl tr.fundrow td.c-flags{display:none}
   #refresh{min-height:44px}
   /* My Stocks / Watchlist: each stock is a card instead of a table row */
@@ -537,7 +537,7 @@ html.sharing .cmp-name{display:block}
   <a href="#settings" data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.03 14.38L6.33 20.08A1.70 1.70 0 0 1 3.92 17.67L9.62 11.97A5.6 5.6 0 0 1 16.98 4.33L13.75 7.56A1.90 1.90 0 0 0 16.44 10.25L19.67 7.02A5.6 5.6 0 0 1 12.03 14.38Z"/></svg>Settings</a>
 </nav>
 <footer>
-  <b id="appver">Version 7.64</b> · 8 Dec 2026 · <a href="#" id="updchk">Check for updates</a><span id="syncstat"></span><span id="rqfoot"></span> ·
+  <b id="appver">Version 7.65</b> · 29 Dec 2026 · <a href="#" id="updchk">Check for updates</a><span id="syncstat"></span><span id="rqfoot"></span> ·
   For information only, not financial advice. Market data from Finnhub, Alpha Vantage and Twelve Data (free plans), usually delayed; economic data from FRED.
   Verdicts compare numbers with the stock's own past and with similar companies, and fair values and analyst forecasts are estimates; they are not buy or sell signals.
 </footer>
@@ -1080,7 +1080,7 @@ const NUMS_HTML = `<ul class="small howto" style="margin:0 0 4px;padding-left:18
 // explanations in the same ⓘ pop-up instead of two paragraphs under the list
 const LIST_HTML = () => `<ul class="small howto" style="margin:0 0 4px;padding-left:18px">
       <li><b>Run full check.</b> Prices and reports are refreshed in the background when this page opens; the button fetches everything missing now (company reports from Finnhub, daily prices from Twelve Data, 1 request per stock). Prices are kept 12 hours, reports a week.</li>
-      <li><b>"vs its past"</b> compares today's P/E with its middle value over the last ${state.settings.years} years. Where losses or tiny profits make past P/Es meaningless, it compares price/sales instead (marked <b>P/S</b>).</li>
+      ${homeTab === "watch" ? "" : `<li><b>"vs its past"</b> compares today's P/E with its middle value over the last ${state.settings.years} years. Where losses or tiny profits make past P/Es meaningless, it compares price/sales instead (marked <b>P/S</b>).</li>`}
       <li><b>Flags:</b> red filled triangle = concern, amber outline = worth watching, a number = how many. New flags are shown in words for ${FLAG_NEW_DAYS} days. Hover over a flag (tap on the iPhone) for the details. A flag shared by most of the list is shown once above it.</li>
       <li>Tap a stock for the full picture.</li>
     </ul>`;
@@ -1138,7 +1138,7 @@ async function avApi(fn, sym, ttl, shape, force){
   const withAt = (v, stale) => v && typeof v === "object" ? { ...v, _at: at, _stale: !!stale } : v;
   if(has && !force && Date.now() - at < fresh) return withAt(ent.v);
   // Compare page (7.22): saved copies only, however old, so comparing never spends the 25 a day
-  if(!force && avHold === renderToken){ if(has) return withAt(ent.v, true); throw new ApiError("Not loaded on the compare page, to save your Alpha Vantage requests: open the stock's own page to load it.", "cmp"); }
+  if(!force && (avHold === renderToken || buyHold.get(sym) === renderToken)){ if(has) return withAt(ent.v, true); throw new ApiError("Not loaded on the compare page, to save your Alpha Vantage requests: open the stock's own page to load it.", "cmp"); }
   if(has && !force && avBlocked()) return withAt(ent.v, true);
   if(!force && avBlocked()) throw new ApiError("Alpha Vantage's 25 free requests are used up. Each frees up 24 hours after it was sent.", "avlimit");
   if(inflight.has(ck)) return inflight.get(ck);
@@ -1491,6 +1491,115 @@ async function gainFor(h, price, cur, usdPerGbp){
   return { pct: (value / cost - 1) * 100, cost, value, base };
 }
 let buyOpen = false, addOpen = false; // addOpen: phone only, the "+ Add" fold
+/* ================= Watchlist as a shopping list (7.65) ================= */
+// "Buy below" = the middle of the stock page's fair value range minus your safety margin (Settings): the page's own
+// "attractive below" figure, from the same functions on the same data (a hidden copy of the page's Fair value, as on the
+// compare page). Kept per stock with what it was worked out from; worked out again after a day, when your fair value settings
+// or the forecasts change, or when the price has moved a lot. Costs Finnhub requests only: Alpha Vantage answers come from
+// saved copies (buyHold).
+const BUY_NEAR = 15, BUY_APART = 4, BUY_KEEP = 30*24*3600e3, buyHold = new Map(), buyFail = new Set();
+let buyBusy = 0; // renderToken of the run in progress
+const buySig = sym => JSON.stringify([state.fv[sym] || 0, state.settings.fvR, state.settings.years, (state.fc && state.fc[sym] || {}).t || 0]);
+function buySave(sym, F){
+  if(!F || F.sym !== sym || F.loading || !isNum(F.price)) return;
+  const n = v => isNum(v) ? v : null;
+  cacheSet("buy:" + sym, { mid: n(F.mid), lo: n(F.lo), hi: n(F.hi), n: F.n, noFc: !!F.noFc, cyc: !!F.cyc, px: F.price, at: Date.now(), sig: buySig(sym) }, BUY_KEEP);
+}
+// Where a stock stands at this price. k: at / near / far (has a buy price), none (why says the reason), wait (not worked out yet)
+function buyInfo(sym, price){
+  const b = cacheGet("buy:" + sym);
+  if(!b) return { k: buyFail.has(sym) ? "none" : "wait", why: "Couldn't work it out" };
+  if(b.etf) return { k: "none", why: "ETF: no fair value" };
+  const px = isNum(price) ? price : b.px;
+  if(!(b.mid > 0)) return { k: "none", why: "Can't be valued yet" };
+  if(px > 3 * b.hi) return { k: "none", why: "Priced for future growth" }; // the stock page's rule and words
+  if(b.noFc) return { k: "none", why: "Needs forecasts" };
+  if(b.hi / b.lo > BUY_APART) return { k: "none", why: "Methods disagree too much" }; // SMCI, 29 Dec: 8 to 99, so its middle means nothing
+  const at = b.mid * (1 - state.settings.fvBuy / 100), drop = (1 - at / px) * 100;
+  return { k: drop <= 0 ? "at" : drop <= BUY_NEAR ? "near" : "far", at, drop, under: (1 - px / at) * 100, rough: b.n === 1 || b.cyc || b.hi / b.lo > 2 };
+}
+const buyStale = (sym, price) => { const b = cacheGet("buy:" + sym);
+  return !b || Date.now() - b.at > 24*3600e3 || (!b.etf && b.sig !== buySig(sym)) || (isNum(price) && Math.abs(price / b.px - 1) > 0.3); };
+const buyPct = v => v < 1 ? "under 1" : v.toFixed(0);
+function buyCell(sym, price){
+  const i = buyInfo(sym, price);
+  if(i.k === "wait") return `<span class="small muted"><span class="spin"></span> Working it out</span>`;
+  if(i.k === "none") return `<span class="small muted">${i.why}</span>`;
+  const b = i.k === "at" ? [i.rough ? "b-warn" : "b-cheap", `${buyPct(i.under)}% under`] : [i.k === "near" ? "b-inline" : "b-tag", `${buyPct(i.drop)}% to fall`];
+  return `<span class="small"><span class="ph-lbl">Buy below </span><b>${fmt(i.at)}</b></span> <span class="badge ${b[0]}">${b[1]}${i.rough ? " · rough estimate" : ""}</span>`;
+}
+const BUY_GROUPS = [["at", "At your buy price"], ["near", "Getting close", `needs to fall ${BUY_NEAR}% or less`], ["far", "Not yet"], ["wait", "Working out buy prices"], ["none", "No buy price"]];
+// Fills the cells and puts the rows under their group, closest first. Rows are moved, not redrawn, and only when the order changed.
+function buyLayout(app, move = true){
+  const tb = $(".listtbl.watch tbody", app); if(!tb) return;
+  const rows = [...tb.querySelectorAll("tr[data-sym]")].map((tr, n) => { const sym = tr.dataset.sym, price = (rowCtx.get(sym) || {}).price;
+    const c = tr.querySelector('[data-f="val"]'), html = buyCell(sym, price); if(c._h !== html){ c.innerHTML = html; c._h = html; }
+    return { tr, sym, n, i: buyInfo(sym, price) }; });
+  if(!move) return;
+  const want = [];
+  for(const [k, name, sub] of BUY_GROUPS){ const g = rows.filter(r => r.i.k === k); if(!g.length) continue;
+    g.sort((a, b) => (a.i.drop ?? 0) - (b.i.drop ?? 0) || state.watchlist.indexOf(a.sym) - state.watchlist.indexOf(b.sym));
+    want.push({ head: `<td colspan="11"><b>${name} (${g.length})</b>${sub ? ` <span class="small muted">· ${sub}</span>` : ""}</td>` }, ...g); }
+  const key = want.map(w => w.head || w.sym).join("|"); if(tb._key === key) return; tb._key = key;
+  tb.querySelectorAll("tr.grp").forEach(t => t.remove());
+  for(const w of want){ if(w.tr) tb.appendChild(w.tr); else { const h = document.createElement("tr"); h.className = "grp"; h.innerHTML = w.head; tb.appendChild(h); } }
+}
+// Works out missing or outdated buy prices for the whole watchlist, one stock at a time, then checks the alerts.
+async function buyRefresh(app, tok){
+  if(!state.apiKey || !state.watchlist.length || buyBusy === tok) return;
+  buyBusy = tok;
+  await bgAv; if(!live(tok)) return; // forecasts due today first
+  for(const sym of state.watchlist.slice()){
+    const q = await safe(fh.quote(sym)); if(!live(tok)) return;
+    if(!buyStale(sym, q.ok ? q.v.c : NaN)) continue;
+    // price history first: without it a recent share split can't be seen (SNDK: figures 8 times too high)
+    if(state.tdKey && !peek.td(sym) && !cacheGet("td:err:" + sym)) await safe(tdDaily(sym));
+    if(!live(tok)) return;
+    const [qq, m, p] = await liveData(sym); if(!live(tok)) return;
+    const price = qq.ok && isNum(qq.v.c) && qq.v.c > 0 ? qq.v.c : NaN;
+    if(m.ok && p.ok && isNum(price)){
+      if(!(p.v && p.v.name)) cacheSet("buy:" + sym, { etf: true, px: price, at: Date.now() }, BUY_KEEP); // Finnhub has no company behind it
+      else {
+        const box = document.createElement("div"); box.className = "shadow-stock"; box.innerHTML = `<div id="val"></div><div id="fv"></div>`;
+        buyHold.set(sym, tok);
+        const met = m.v, finP = Promise.all([safe(fh.fin(sym)), safe(fh.finQ(sym))]), peerP = renderValuation(box, sym, met, p.v, tok, price);
+        const avP = state.avKey ? Promise.all([null, safe(avq.estimates(sym))]) : null;
+        const repP = Promise.all([finP, safe(fh.earnings(sym))]).then(([[f, fq], e]) => ({ fin: f.ok ? f.v : null, finQ: fq.ok ? fq.v : null, cal: e.ok ? e.v : null }));
+        renderFairValue(box, sym, met, p.v, price, peerP, avP, tok, repP);
+        await Promise.allSettled([peerP, avP, repP]); await new Promise(r => setTimeout(r, 30));
+        buyHold.delete(sym); if(!live(tok)) return;
+      }
+    }
+    if(!cacheGet("buy:" + sym)) buyFail.add(sym); else buyFail.delete(sym);
+    buyLayout(app, homeTab === "watch");
+  }
+  buyLayout(app);
+  const fresh = buyAlerts(s => (cacheGet("/quote?" + new URLSearchParams({ symbol: s })) || rowCtx.get(s) && { c: rowCtx.get(s).price } || {}).c);
+  if(fresh.length){ const A = alertsState(); A.events = [...fresh, ...A.events].slice(0, 150); save(); drawAlertBadges(app); if(homeSec === "alerts") renderAlerts(app); }
+}
+// One alert when a watchlist stock drops to its buy price. A stock already there the first time, or because you changed its
+// fair value settings, is noted quietly. It can alert again only after rising more than 5% above its buy price.
+function buyAlerts(priceOf){
+  const A = alertsState(), B = A.buy = A.buy || {}, fresh = [], now = new Date().toISOString(); let changed = false;
+  for(const s of Object.keys(B)) if(!state.watchlist.includes(s)){ delete B[s]; changed = true; }
+  for(const s of state.watchlist){
+    const price = priceOf(s); if(!(price > 0) || buyStale(s, price)) continue;
+    const i = buyInfo(s, price); if(!isNum(i.at)) continue;
+    const set = JSON.stringify([state.fv[s] || 0, state.settings.fvBuy, state.settings.fvR]), was = B[s];
+    const on = i.k === "at" || !!(was && was.on && price <= i.at * 1.05);
+    if(was && was.on === on && was.set === set) continue;
+    if(was && was.set === set && on && !was.on) fresh.push({ id: now + s + "buy", type: "buy", sym: s, sev: i.rough ? "amber" : "good", isNew: true, at: now,
+      text: `${s} is at your buy price (${fmt(i.at)})`, why: `Price ${fmt(price)}. ${i.rough ? "This buy price is a rough estimate, so check the stock's Fair value first." : `That is ${state.settings.fvBuy}% or more below the app's fair value. Check why it fell before buying.`}` });
+    B[s] = { on, set }; changed = true;
+  }
+  if(changed && !fresh.length) save();
+  return fresh;
+}
+const BUY_HTML = () => `<p>The price where a stock would be at least <b>${state.settings.fvBuy}% below the app's fair value</b>, your safety margin (change it in <a href="#settings">Settings</a>). It's the "attractive below" figure on the stock's own page.</p>
+  <p><b>Rough estimate</b>: only one valuation method fits the company, the highest estimate is more than 2 times the lowest, or profits are at a boom-time high, so the value depends on how long the boom lasts. Open the stock before relying on it.</p>
+  <p><b>No buy price</b> when the app can't stand behind one: the methods don't fit, they disagree by more than ${BUY_APART} times, the price rests on growth that today's numbers don't show, or analysts' forecasts are missing.</p>
+  <p style="margin-bottom:0">Reaching the buy price is a reason to look, not a reason to buy. You get one alert when it happens.</p>`;
+
 let homeTab = "mine", homeSec = "list"; // left menu: list (My Stocks / Watchlist), earn, risk, perf
 function viewHome(app, tok){
   document.body.classList.add("wide");
@@ -1516,7 +1625,7 @@ function viewHome(app, tok){
     <div class="side-main">
     <div class="card" data-home="list">
       <div class="row" style="justify-content:space-between;margin-bottom:12px">
-        <h2 style="margin:0">${homeTab==="mine" ? "My Stocks" : "Watchlist"}</h2>
+        <h2 style="margin:0">${homeTab==="mine" ? "My Stocks" : `Watchlist ${list.length ? infoBtn("buy-below", "Buy below", BUY_HTML()) : ""}`}</h2>
         <span class="row" style="gap:4px"><button id="refresh" class="link" title="Refresh prices">↻ Refresh</button>${list.length ? `<button id="editlist" class="link editbtn" aria-pressed="false">Edit</button>` : ""}<button id="addbtn" class="addbtn primary" aria-expanded="${addOpen}">${addOpen ? "Close" : "+ Add"}</button></span>
       </div>
       <div id="alertbanner" class="callout" hidden style="margin:0 0 12px"></div>
@@ -1534,12 +1643,12 @@ function viewHome(app, tok){
       </div>
       ${list.length ? `
       <p id="commonflags" class="small" hidden></p>
-      <div class="listwrap"><table class="listtbl nohealth${homeTab==="mine" ? " mine" : ""}">
+      <div class="listwrap"><table class="listtbl nohealth${homeTab==="mine" ? " mine" : " watch"}">
         <thead><tr>
           <th>Stock</th><th class="num">Price</th><th class="num">Today</th>
           <th class="hide-sm">52-week range</th>
           ${homeTab==="mine" ? `<th class="num hide-sm">Shares</th><th class="num hide-sm">Value</th>` : ""}
-          <th>P/E vs its past</th><th class="num c-health">Health</th><th>Flags</th><th class="c-del"></th>
+          <th>${homeTab==="mine" ? "P/E vs its past" : "Buy below"}</th><th class="num c-health">Health</th><th>Flags</th><th class="c-del"></th>
         </tr></thead>
         <tbody>${list.map((h, i) => (isFundH(h) && (i === 0 || !isFundH(list[i - 1])) ? `<tr class="grp"><td colspan="11"><b>Funds and ETFs (${nFund})</b> <span class="small muted">· no valuation, health or flags: company measures don't apply</span></td></tr>` : "") + rowSkeleton(h)).join("")}</tbody>
       </table></div>
@@ -1592,11 +1701,12 @@ function viewHome(app, tok){
   });
   app.querySelectorAll("tr[data-sym]").forEach(tr => tr.onclick = () => go(stockHref(tr.dataset.sym)));
   wireBuyBox(app);
-  if(state.apiKey) list.forEach(h => fillRow(app, h, tok));
+  if(homeTab === "watch") buyLayout(app); // saved buy prices and last prices at once
+  if(state.apiKey){ const filled = list.map(h => fillRow(app, h, tok)); if(homeTab === "watch") Promise.allSettled(filled).then(() => { if(live(tok)) buyLayout(app); }); }
   if(state.apiKey && (state.holdings.length || state.watchlist.length)) renderEarnings(app, tok);
   if(hasMine){ renderTotal(app, tok); renderRisk(app, tok); renderPerf(app, tok); renderWhatIf(app, tok); }
   if(hasAny){ drawAlertBadges(app); if(homeSec === "alerts") renderAlerts(app); checkAlerts(app, tok); }
-  if(state.apiKey) bgRefresh();
+  if(state.apiKey){ bgRefresh(); buyRefresh(app, tok); }
   const fcb = $("#fullcheck", app); if(fcb) fcb.onclick = () => runFullCheck(app, list, tok);
 }
 function buyBox(){
@@ -1714,7 +1824,7 @@ async function fillRow(app, h, tok){
     const vEl = tr.querySelector('[data-f="value"]');
     if(g && vEl && isNum(g.pct)) vEl.insertAdjacentHTML("beforeend", `<div class="gain ${cls(g.pct)}" title="All-time gain: today's value against what you paid for the shares you hold (${g.base === "GBP" ? "in pounds, so currency moves count, as in your Barclays app" : "in dollars"}): ${g.base === "GBP" ? "£" : "$"}${fmt(g.cost)} paid">${fmtPct(g.pct, 1)}</div>`);
   }
-  if(isStock){
+  if(isStock && homeTab === "mine"){
     const r = RATIOS[0];
     const now = nowValue(met, r);
     const hist = history(met, r);
@@ -1726,6 +1836,7 @@ async function fillRow(app, h, tok){
   }
   rowCtx.set(h.symbol, { isStock, mm, price, prof: p.ok ? p.v : {} });
   drawRowFlags(app, h);
+  if(homeTab === "watch") buyLayout(app, false); // cells now; the order once every price is in (viewHome), so rows don't jump about
   if(isStock){ const r = await safe(fh.rec(h.symbol)); if(!live(tok)) return; const c = rowCtx.get(h.symbol); if(c && r.ok){ c.rec = r.v; drawRowFlags(app, h); } }
 }
 
@@ -1963,11 +2074,11 @@ function drawRowFlags(app, h){
 }
 // Background refresh: whenever My Stocks opens, fetch what's missing or out of date for holdings and watchlist
 // (daily prices from Twelve Data, kept 12 hours, so about 2 requests per stock per day; company reports from Finnhub, kept a week).
-let bgRun = null;
+let bgRun = null, bgAv = Promise.resolve();
 function bgRefresh(){
   if(bgRun || !state.apiKey) return bgRun;
   bgRun = (async () => {
-    await avPriority().catch(() => {});
+    bgAv = avPriority().catch(() => {}); await bgAv;
     const items = [...myHoldings(), ...state.watchlist.map(s => ({ symbol: s, type: "stock" }))];
     const todo = items.filter(h => { const stock = !h.type || h.type === "stock";
       return (state.tdKey && !peek.td(h.symbol) && !cacheGet("td:err:" + h.symbol)) || (stock && (!peek.fin(h.symbol) || !peek.finQ(h.symbol))); });
@@ -3050,6 +3161,7 @@ function renderFairValue(app, sym, met, prof, price, peerP, avP, tok, repP){
     </details>`;
   const unit = k => k === "cy" ? " years" : "%";
   const setSliders = () => { const a = fvAssump(sym, inp); sliders.forEach(([k]) => { const i = $("#fv-"+k, el); if(!i) return; i.value = a[k]; $("#fv-v-"+k, el).textContent = a[k] + unit(k); }); };
+  let allIn = false; // 7.65: every source has answered, so the result may be kept for the watchlist's "Buy below"
   const draw = () => {
     const a = fvAssump(sym, inp);
     const methods = fvMethods(inp, a, met, fx);
@@ -3132,6 +3244,7 @@ function renderFairValue(app, sym, met, prof, price, peerP, avP, tok, repP){
         <td><b>${m.name}</b>${m.ref ? ' <span class="badge b-tag">reference</span>' : ""}<div class="small muted">${esc(m.note)}</div></td>
         <td class="num"><b>${isNum(m.v) ? fmt(m.v) : m.loading ? '<span class="spin"></span>' : "—"}</b>${isNum(m.v) ? `<div class="small ${cls(m.v/price-1)}">${fmtPct((m.v/price-1)*100,0)} vs price</div>` : ""}</td>
       </tr>`).join("")}</tbody></table></details>`;
+    if(allIn) buySave(sym, fvNow);
     $("#fv-more", el).ontoggle = e => { fvMoreOpen = e.target.open; };
     { const cs = $("#fv-ctlsum", el); if(cs) cs.textContent = a.custom ? `· Your settings: ${sliders.map(([k, l]) => `${k === "r" ? "return" : k === "gt" ? "long-term" : k === "cy" ? "" : "growth"} ${a[k]}${unit(k)}`.trim()).join(", ")} · Change` : "· App's starting values · Change"; }
     $("#fv-def", el).textContent = a.custom ? "Your settings for this stock are saved." : cy ? "Starting point: 5 years until profits are back to normal." : `Starting growth ${inp.startG}%: ${inp.startHow || "no growth data, so a cautious 5%"}.`;
@@ -3146,6 +3259,7 @@ function renderFairValue(app, sym, met, prof, price, peerP, avP, tok, repP){
   Promise.resolve(peerP).then(pi => { if(!live(tok)) return; fx.peerInfo = pi || { medians:{}, used:[] }; draw(); });
   if(repP) repP.then(r => { if(!live(tok) || !r) return; fx.rep = r; inp = fvInputs(met, prof, price, fx.av, fx.rep); setSliders(); draw(); });
   if(avP) avP.then(([o, e]) => { if(!live(tok)) return; fx.av = parseAV(o, e); fx.avState = "done"; inp = fvInputs(met, prof, price, fx.av, fx.rep); avWant(sym, !!inp.cy); const ve = $("#val", app); if(ve && ve._peg) ve._peg(fx.av); setSliders(); draw(); });
+  Promise.allSettled([peerP, avP, repP]).then(() => { if(!live(tok)) return; allIn = true; buySave(sym, el._fv); });
 }
 
 /* ================= 5-year projections (7.4) ================= */
@@ -5637,6 +5751,8 @@ async function checkAlerts(app, tok){
       .forEach(f => fresh.push({ id: now + s + flagKey(f.text), type: "flag", sym: s, sev: f.sev, text: `${s}: ${f.text}`, why: f.why, at: now }));
     if(!before || next.slice().sort().join("|") !== before.slice().sort().join("|")){ A.seen[s] = next; changed = true; }
   }
+  const pxOf = new Map(res.filter(x => x[2]).map(x => [x[0], x[2].c.price]));
+  fresh.push(...buyAlerts(s => pxOf.get(s))); // 7.65
   if(fresh.length){ A.events = [...fresh.map(e => ({ ...e, isNew: true })), ...A.events].slice(0, 150); }
   if(devChanged) devData.set(dev);
   if(changed || fresh.length) save();
@@ -5648,7 +5764,7 @@ function drawAlertBadges(app){
   const A = alertsState(), n = A.events.filter(e => e.isNew).length;
   const side = $("#side-alerts", app); if(side) side.textContent = n ? `${n} new` : "";
   const ban = $("#alertbanner", app);
-  if(ban){ ban.hidden = !n; if(n){ const g = new Map(); A.events.filter(e => e.isNew).forEach(e => { const k = e.type === "flag" ? flagKey(e.text.replace(/^[^:]+:\s*/, "")) : "Your price alerts"; g.set(k, (g.get(k) || 0) + 1); });
+  if(ban){ ban.hidden = !n; if(n){ const g = new Map(); A.events.filter(e => e.isNew).forEach(e => { const k = e.type === "flag" ? flagKey(e.text.replace(/^[^:]+:\s*/, "")) : e.type === "buy" ? "At your buy price" : "Your price alerts"; g.set(k, (g.get(k) || 0) + 1); });
     const top = [...g].sort((a, b) => b[1] - a[1]); // 7.30: grouped by kind, "RSI: oversold (6)", instead of the first three one by one
     ban.innerHTML = `<b>🔔 ${n} new alert${n === 1 ? "" : "s"}:</b> ${top.slice(0, 3).map(([k, c]) => `${esc(k)}${c > 1 ? ` (${c})` : ""}`).join(" · ")}${top.length > 3 ? ` · ${top.length - 3} more kind${top.length - 3 === 1 ? "" : "s"}` : ""} <button class="link" id="seealerts">See alerts →</button>`; }
     const b = $("#seealerts", app); if(b) b.onclick = () => { homeSec = "alerts"; app.querySelectorAll("[data-home]").forEach(c => c.hidden = c.dataset.home !== "alerts"); app.querySelectorAll(".side button").forEach(x => x.classList.toggle("on", x.dataset.sec === "alerts")); renderAlerts(app); window.scrollTo(0, 0); }; }
@@ -5657,7 +5773,7 @@ function renderAlerts(app){
   const el = $("#alerts-b", app); if(!el) return;
   const A = alertsState(), newOnes = A.events.filter(e => e.isNew);
   const sevB = e => e.sev === "red" ? "b-rich" : e.sev === "good" ? "b-cheap" : "b-warn";
-  const ev = e => `<tr${e.isNew ? ' style="font-weight:600"' : ""}><td class="small muted" style="white-space:nowrap">${hhmm(e.at)}</td><td><span class="badge ${sevB(e)}">${e.type === "price" ? "Price" : e.sev === "red" ? "Concern" : "Watch"}</span></td>
+  const ev = e => `<tr${e.isNew ? ' style="font-weight:600"' : ""}><td class="small muted" style="white-space:nowrap">${hhmm(e.at)}</td><td><span class="badge ${sevB(e)}">${e.type === "price" ? "Price" : e.type === "buy" ? "Buy price" : e.sev === "red" ? "Concern" : "Watch"}</span></td>
     <td><a href="${stockHref(e.sym)}">${esc(e.text)}</a><div class="small muted" style="font-weight:400">${esc(e.why)}</div></td></tr>`;
   const quote = s => { const q = cacheGet("/quote?" + new URLSearchParams({ symbol: s })); return q && isNum(q.c) && q.c > 0 ? q.c : NaN; };
   const rules = A.rules.slice().sort((a, b) => a.sym < b.sym ? -1 : 1);
